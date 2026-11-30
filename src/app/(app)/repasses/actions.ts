@@ -104,6 +104,19 @@ export async function buscarRepassesPendentes(busca: string) {
   });
 }
 
+/** Desfaz o pagamento (pagou errado): o repasse volta a pendente para pagar de novo. */
+export async function desfazerPagamentoRepasse(repasseId: string) {
+  return executar(async () => {
+    await exigirEscrita("repasses");
+    const p_repasse = z.string().uuid().parse(repasseId);
+    const supabase = await createClient();
+    const { error } = await supabase.rpc("fn_desfazer_pagamento_repasse" as never, { p_repasse } as never);
+    if (error && /fn_desfazer_pagamento_repasse/.test(error.message)) throw new Error("O banco ainda não tem o desfazer pagamento: rode o SQL 0098 no Supabase");
+    if (error) throw error;
+    return null;
+  }, REVALIDAR, "Pagamento desfeito: o repasse voltou para pendente");
+}
+
 export async function cancelarRepasse(repasseId: string) {
   return executar(async () => {
     await exigirEscrita("repasses");

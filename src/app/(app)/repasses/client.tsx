@@ -3,14 +3,14 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, ChevronDown, ChevronRight, FileSignature, FileText, Loader2, Plus, Receipt, Search, Wallet } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, FileSignature, FileText, Loader2, Plus, Receipt, Search, Undo2, Wallet } from "lucide-react";
 import { DialogoDetalhe, type LinhaMedicao } from "../medicoes/client";
 import { carregarFatura } from "../medicoes/carregar-fatura";
 import { Badge, Card, CardContent, Checkbox, Label, Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/basicos";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/overlays";
-import { BotaoCopiar, Cabecalho, Moeda, StatusBadge, Vazio } from "@/components/app/comuns";
+import { BotaoCopiar, Cabecalho, Confirmar, Moeda, StatusBadge, Vazio, rodarAcao } from "@/components/app/comuns";
 import { KpiCard } from "@/components/app/kpi";
 import { BarraFiltros, FiltroDataUrl, FiltroSelectUrl } from "@/components/app/url";
 import { CampoAnexo, LinkAnexo } from "@/components/app/anexo";
@@ -20,7 +20,7 @@ import { exportarPDF } from "@/lib/exportar";
 import { ROTULOS } from "@/lib/schemas/cadastros";
 import { cn } from "@/lib/utils";
 import { InputMoeda } from "@/components/app/campos";
-import { alterarValorRepasse, buscarRepassesPendentes, definirDescontosRepasse, despesasParaPagar, pagarRepasse, type DespesaPlaca } from "./actions";
+import { alterarValorRepasse, buscarRepassesPendentes, definirDescontosRepasse, desfazerPagamentoRepasse, despesasParaPagar, pagarRepasse, type DespesaPlaca } from "./actions";
 import { DialogoReciboDescontos, DialogoReciboRepasse } from "./recibo";
 import { despesasADescontar, type DespesaADescontar } from "@/lib/documentos/baixar";
 
@@ -69,6 +69,8 @@ export function RepassesCliente({ repasses, abatimentos, locadores, placas, desc
   };
   const router = useRouter();
   const [pagando, setPagando] = React.useState<Repasse | null>(null);
+  // pagou errado: volta o repasse para pendente e paga de novo
+  const [desfazendo, setDesfazendo] = React.useState<Repasse | null>(null);
   const [lancando, setLancando] = React.useState(false);
   // recibo do repasse para o locador assinar (acréscimos/descontos ficam salvos no repasse)
   const [recibo, setRecibo] = React.useState<Repasse | null>(null);
@@ -316,6 +318,11 @@ export function RepassesCliente({ repasses, abatimentos, locadores, placas, desc
                               {r.seria_adiantado && <AlertTriangle />} Pagar
                             </Button>
                           )}
+                          {podeEditar && r.status === "pago" && (
+                            <Button size="xs" variant="outline" title="Pagou errado? Volta o repasse para pendente para pagar de novo" onClick={() => setDesfazendo(r)}>
+                              <Undo2 /> Desfazer
+                            </Button>
+                          )}
                           </div>
                         </TableCell>
                       </TableRow>
@@ -417,6 +424,19 @@ export function RepassesCliente({ repasses, abatimentos, locadores, placas, desc
           // da placa clicada, todos (até os pagos, para reemitir); das outras placas, só os que ainda vão ser pagos
           && (x.veiculo_id === recibo.veiculo_id || x.status !== "pago")) : []}
         podeEditar={podeEditar} onOpenChange={(v) => !v && setRecibo(null)} onSalvo={() => router.refresh()} />
+      <Confirmar aberto={!!desfazendo} onOpenChange={(v) => !v && setDesfazendo(null)}
+        titulo="Desfazer o pagamento deste repasse?"
+        descricao={desfazendo && <>
+          <p>O repasse de <strong>{desfazendo.locador_nome}</strong> · placa <strong>{formatPlaca(desfazendo.placa)}</strong> ({formatPeriodo(desfazendo.periodo_inicio, desfazendo.periodo_fim)}) volta para pendente, e você pode pagar de novo.</p>
+          <p className="mt-2">As despesas marcadas continuam marcadas. O dinheiro já transferido ao locador não volta sozinho: isso é só no sistema.</p>
+        </>}
+        rotulo="Desfazer pagamento" destrutivo
+        onConfirmar={async () => {
+          const r = await rodarAcao(desfazerPagamentoRepasse(desfazendo!.id));
+          if (!r.ok) throw new Error(r.erro);
+          setRestantes((x) => { const n = { ...x }; delete n[desfazendo!.id]; return n; });
+          router.refresh();
+        }} />
       <DialogoReciboDescontos placa={reciboDescontos?.placa ?? null} descontos={reciboDescontos?.ds ?? SEM_DESCONTOS} onOpenChange={(v) => !v && setReciboDescontos(null)} />
       <DialogoDetalhe medicao={fatura} baseDias={baseDias} podeEditar={podeEditarFatura} onOpenChange={(v) => !v && setFatura(null)}
         onSalvo={() => { setFatura(null); router.refresh(); }} />
