@@ -12,6 +12,7 @@ type Linha = {
   endereco: string | null; cidade: string | null; uf: string | null; contato_nome: string | null; telefone: string | null; email: string | null;
   inscricao_municipal: string | null; regime_tributario: string | null; codigo_ibge: string | null;
   nfse_codigo_servico: string | null; nfse_aliquota_iss: number | null; nfse_aliquota_simples: number | null; nfse_texto_complementar: string | null;
+  nfse_codigo_servico_mao_obra: string | null; nfse_aliquota_iss_mao_obra: number | null; nfse_aliquota_simples_mao_obra: number | null;
 };
 
 const colunas: ColumnDef<Linha, unknown>[] = [
@@ -41,6 +42,10 @@ const campos: Campo<EmpresaForm>[] = [
   { nome: "nfse_aliquota_iss", rotulo: "Alíquota do ISS (%)", tipo: "decimal", col: 3, ajuda: "Só vai na nota no regime normal" },
   { nome: "nfse_aliquota_simples", rotulo: "Tributos do Simples na nota (%)", tipo: "decimal", col: 3, ajuda: "Alíquota efetiva do DAS informada pelo contador (sem o ISS, se isento). Atualize quando mudar a faixa" },
   { nome: "nfse_texto_complementar", rotulo: "Texto fixo da nota", tipo: "textarea", col: 6, ajuda: "Sai no fim da discriminação de toda nota (ex.: dados bancários / PIX)" },
+  // nota de mão de obra: escolhida na hora de emitir (Emitir NF → Mão de obra)
+  { nome: "nfse_codigo_servico_mao_obra", rotulo: "Código do serviço de mão de obra (NFS-e)", col: 2, placeholder: "17.05.01.000", ajuda: "Confirme com o contador. Usado na nota de mão de obra" },
+  { nome: "nfse_aliquota_iss_mao_obra", rotulo: "ISS da mão de obra (%)", tipo: "decimal", col: 2, ajuda: "Sai destacado na nota de mão de obra (padrão 5%)" },
+  { nome: "nfse_aliquota_simples_mao_obra", rotulo: "Tributos do Simples na nota de mão de obra (%)", tipo: "decimal", col: 2, ajuda: "Alíquota efetiva do DAS com o ISS. Vazio = usa a da locação" },
 ];
 
 export function EmpresasCliente({ linhas, podeEditar }: { linhas: Linha[]; podeEditar: boolean }) {
@@ -49,9 +54,11 @@ export function EmpresasCliente({ linhas, podeEditar }: { linhas: Linha[]; podeE
       titulo="Empresas" descricao="Empresas emissoras de medições, contas e OS." entidade="empresa"
       linhas={linhas} colunas={colunas} campos={campos} schema={empresaSchema} busca={false}
       novo={{ apelido: "", razao_social: "", cnpj: null, ativo: true, endereco: null, cidade: null, uf: null, contato_nome: null, telefone: null, email: null,
-        inscricao_municipal: null, regime_tributario: null, codigo_ibge: null, nfse_codigo_servico: null, nfse_aliquota_iss: null, nfse_aliquota_simples: null, nfse_texto_complementar: null }}
+        inscricao_municipal: null, regime_tributario: null, codigo_ibge: null, nfse_codigo_servico: null, nfse_aliquota_iss: null, nfse_aliquota_simples: null, nfse_texto_complementar: null,
+        nfse_codigo_servico_mao_obra: null, nfse_aliquota_iss_mao_obra: 5, nfse_aliquota_simples_mao_obra: null }}
       paraForm={(r) => ({ apelido: r.apelido, razao_social: r.razao_social, cnpj: r.cnpj, ativo: r.ativo, endereco: r.endereco, cidade: r.cidade, uf: r.uf, contato_nome: r.contato_nome, telefone: r.telefone, email: r.email,
-        inscricao_municipal: r.inscricao_municipal, regime_tributario: r.regime_tributario as EmpresaForm["regime_tributario"], codigo_ibge: r.codigo_ibge, nfse_codigo_servico: r.nfse_codigo_servico, nfse_aliquota_iss: r.nfse_aliquota_iss, nfse_aliquota_simples: r.nfse_aliquota_simples, nfse_texto_complementar: r.nfse_texto_complementar })}
+        inscricao_municipal: r.inscricao_municipal, regime_tributario: r.regime_tributario as EmpresaForm["regime_tributario"], codigo_ibge: r.codigo_ibge, nfse_codigo_servico: r.nfse_codigo_servico, nfse_aliquota_iss: r.nfse_aliquota_iss, nfse_aliquota_simples: r.nfse_aliquota_simples, nfse_texto_complementar: r.nfse_texto_complementar,
+        nfse_codigo_servico_mao_obra: r.nfse_codigo_servico_mao_obra ?? null, nfse_aliquota_iss_mao_obra: r.nfse_aliquota_iss_mao_obra ?? 5, nfse_aliquota_simples_mao_obra: r.nfse_aliquota_simples_mao_obra ?? null })}
       salvar={salvarEmpresa} excluir={excluirEmpresa} podeEditar={podeEditar}
       exportar={{ nome: "empresas", colunas: [
         { titulo: "Apelido", valor: (r) => r.apelido }, { titulo: "Razão social", valor: (r) => r.razao_social, largura: 40 }, { titulo: "CNPJ", valor: (r) => r.cnpj },

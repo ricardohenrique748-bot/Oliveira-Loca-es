@@ -876,6 +876,9 @@ export type Database = {
           inscricao_municipal: string | null
           nfse_aliquota_iss: number | null
           nfse_aliquota_simples: number | null
+          nfse_aliquota_simples_mao_obra: number | null
+          nfse_aliquota_iss_mao_obra: number
+          nfse_codigo_servico_mao_obra: string | null
           nfse_codigo_servico: string | null
           nfse_proximo_dps: number
           nfse_texto_complementar: string | null
@@ -900,6 +903,9 @@ export type Database = {
           inscricao_municipal?: string | null
           nfse_aliquota_iss?: number | null
           nfse_aliquota_simples?: number | null
+          nfse_aliquota_simples_mao_obra?: number | null
+          nfse_aliquota_iss_mao_obra?: number
+          nfse_codigo_servico_mao_obra?: string | null
           nfse_codigo_servico?: string | null
           nfse_proximo_dps?: number
           nfse_texto_complementar?: string | null
@@ -924,6 +930,9 @@ export type Database = {
           inscricao_municipal?: string | null
           nfse_aliquota_iss?: number | null
           nfse_aliquota_simples?: number | null
+          nfse_aliquota_simples_mao_obra?: number | null
+          nfse_aliquota_iss_mao_obra?: number
+          nfse_codigo_servico_mao_obra?: string | null
           nfse_codigo_servico?: string | null
           nfse_proximo_dps?: number
           nfse_texto_complementar?: string | null
@@ -1212,6 +1221,8 @@ export type Database = {
           nfse_ambiente: string | null
           nfse_chave: string | null
           nfse_descricao: string | null
+          nfse_iss_retido: boolean | null
+          nfse_tipo: string | null
           nfse_dps: number | null
           nfse_emitida_em: string | null
           nfse_cancelada_chave: string | null
@@ -1256,6 +1267,8 @@ export type Database = {
           nfse_ambiente?: string | null
           nfse_chave?: string | null
           nfse_descricao?: string | null
+          nfse_iss_retido?: boolean | null
+          nfse_tipo?: string | null
           nfse_dps?: number | null
           nfse_emitida_em?: string | null
           nfse_cancelada_chave?: string | null
@@ -1300,6 +1313,8 @@ export type Database = {
           nfse_ambiente?: string | null
           nfse_chave?: string | null
           nfse_descricao?: string | null
+          nfse_iss_retido?: boolean | null
+          nfse_tipo?: string | null
           nfse_dps?: number | null
           nfse_emitida_em?: string | null
           nfse_cancelada_chave?: string | null

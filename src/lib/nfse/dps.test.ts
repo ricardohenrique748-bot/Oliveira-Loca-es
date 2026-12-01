@@ -82,6 +82,26 @@ describe("NFS-e — montarDPS", () => {
     expect(normal).toContain("<tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN><pAliq>3.00</pAliq></tribMun>");
   });
 
+  it("mão de obra no Simples com ISS retido: tpRetISSQN 2 e alíquota de 5% na nota", () => {
+    const x = montarDPS({ ...base, iss: { aliquota: 5, retido: true } });
+    expect(x).toContain("<tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>2</tpRetISSQN><pAliq>5.00</pAliq></tribMun>");
+  });
+
+  it("mão de obra no Simples sem retenção: ISS vai no DAS, sem alíquota (E0625)", () => {
+    const x = montarDPS({ ...base, iss: { aliquota: 5, retido: false } });
+    expect(x).toContain("<tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun>");
+  });
+
+  it("mão de obra no regime normal usa a alíquota da mão de obra, não a da empresa", () => {
+    const x = montarDPS({ ...base, prestador: { ...base.prestador, regime: "normal" }, iss: { aliquota: 5, retido: false } });
+    expect(x).toContain("<tpRetISSQN>1</tpRetISSQN><pAliq>5.00</pAliq>");
+  });
+
+  it("MEI não retém ISS e alíquota precisa ser maior que zero", () => {
+    expect(() => montarDPS({ ...base, prestador: { ...base.prestador, regime: "mei" }, iss: { aliquota: 5, retido: true } })).toThrow(/MEI/);
+    expect(() => montarDPS({ ...base, iss: { aliquota: 0, retido: true } })).toThrow(/Alíquota/);
+  });
+
   it("escapa caracteres especiais do XML", () => {
     expect(montarDPS({ ...base, tomador: { ...base.tomador, nome: "A & B <Ltda>" } })).toContain("<xNome>A &amp; B &lt;Ltda&gt;</xNome>");
   });

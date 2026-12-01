@@ -37,13 +37,13 @@ const FATURA = {
 };
 
 /** Supabase falso: guarda o que a função grava */
-function supabaseFalso() {
+function supabaseFalso(empresaMaoObra: Record<string, unknown> | null = null) {
   const gravado = { tentativas: [] as Record<string, unknown>[], medicao: [] as Record<string, unknown>[] };
   const sb = {
     auth: { getUser: async () => ({ data: { user: { id: "user-1" } }, error: null }) },
     rpc: async () => ({ data: 42, error: null }),
     from: (tabela: string) => ({
-      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: FATURA, error: null }) }) }),
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: tabela === "empresas" ? empresaMaoObra : FATURA, error: null }) }) }),
       update: (v: Record<string, unknown>) => ({ eq: async () => { gravado.medicao.push(v); return { error: null }; } }),
       insert: (v: Record<string, unknown>) => ({
         select: () => ({ single: async () => {
@@ -80,10 +80,10 @@ function sefinFalsa(resposta: { status: number; corpo: string } | { erro: string
   return enviado;
 }
 
-async function chamar() {
+async function chamar(extra: Record<string, unknown> = {}) {
   let status = 0, corpo: Record<string, unknown> = {};
   await handler(
-    { method: "POST", headers: { authorization: "Bearer token-do-usuario" }, body: { medicaoId: "fat-1" } },
+    { method: "POST", headers: { authorization: "Bearer token-do-usuario" }, body: { medicaoId: "fat-1", ...extra } },
     { status: (n: number) => ({ json: (b: unknown) => { status = n; corpo = b as Record<string, unknown>; } }) },
   );
   return { status, corpo };
@@ -181,5 +181,50 @@ describe("emitir — registro das tentativas", () => {
     await chamar();
     await chamar();
     expect(gravado.tentativas).toHaveLength(2);
+  });
+});
+
+describe("emitir — nota de mão de obra", () => {
+  const MO = { nfse_codigo_servico_mao_obra: "17.05.01.000", nfse_aliquota_iss_mao_obra: 5, nfse_aliquota_simples_mao_obra: 13.72 };
+  const sucesso = () => sefinFalsa({ status: 201, corpo: JSON.stringify({ chaveAcesso: "1".repeat(50), nfseXmlGZipB64: gzipSync("<NFSe><infNFSe><nNFSe>7</nNFSe></infNFSe></NFSe>").toString("base64") }) });
+
+  it("usa o código de mão de obra, ISS 5% retido e os tributos do Simples dela; grava o tipo na fatura", async () => {
+    const gravado = supabaseFalso(MO);
+    const enviado = sucesso();
+    const r = await chamar({ tipo: "mao_de_obra", descricao: "Mão de obra outubro" });
+    expect(r.status).toBe(200);
+    const xml = xmlDoCorpo(enviado.corpo);
+    expect(xml).toContain("<cTribNac>170501</cTribNac>");
+    expect(xml).toContain("<tpRetISSQN>2</tpRetISSQN><pAliq>5.00</pAliq>");
+    expect(xml).toContain("<pTotTribSN>13.72</pTotTribSN>");
+    expect(gravado.medicao).toContainEqual({ nfse_tipo: "mao_de_obra", nfse_iss_retido: true });
+  });
+
+  it("sem retenção no Simples: ISS não retido e sem alíquota", async () => {
+    supabaseFalso(MO);
+    const enviado = sucesso();
+    await chamar({ tipo: "mao_de_obra", descricao: "x", issRetido: false });
+    expect(xmlDoCorpo(enviado.corpo)).toContain("<tpRetISSQN>1</tpRetISSQN></tribMun>");
+  });
+
+  it("empresa sem código de mão de obra não envia nada", async () => {
+    const gravado = supabaseFalso({ ...MO, nfse_codigo_servico_mao_obra: null });
+    sucesso();
+    const r = await chamar({ tipo: "mao_de_obra", descricao: "x" });
+    expect(r.status).toBe(400);
+    expect(String(r.corpo.erro)).toMatch(/mão de obra/);
+    expect(gravado.tentativas).toHaveLength(0);
+    expect(https.request).not.toHaveBeenCalled();
+  });
+
+  it("locação continua igual: código da empresa, sem alíquota, tipo locação gravado", async () => {
+    const gravado = supabaseFalso(MO);
+    const enviado = sucesso();
+    await chamar();
+    const xml = xmlDoCorpo(enviado.corpo);
+    expect(xml).toContain("<cTribNac>160201</cTribNac>");
+    expect(xml).toContain("<tpRetISSQN>1</tpRetISSQN></tribMun>");
+    expect(xml).toContain("<pTotTribSN>9.26</pTotTribSN>");
+    expect(gravado.medicao).toContainEqual({ nfse_tipo: "locacao", nfse_iss_retido: null });
   });
 });

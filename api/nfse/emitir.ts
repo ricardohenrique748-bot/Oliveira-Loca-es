@@ -12,7 +12,8 @@ import { montarDPS } from "../../src/lib/nfse/dps.js";
 import { assinarDPS, lerCertificado } from "../../src/lib/nfse/assinar.js";
 import { corpoEnvio, lerResposta, SEFIN, xmlParaEnvio } from "../../src/lib/nfse/envio.js";
 
-type Req = { method?: string; headers: Record<string, string | string[] | undefined>; body?: { medicaoId?: string; descricao?: string; previa?: boolean } };
+/** tipo = "locacao" (padrão, como sempre foi) ou "mao_de_obra" (código de serviço próprio e ISS destacado); issRetido só vale na de mão de obra */
+type Req = { method?: string; headers: Record<string, string | string[] | undefined>; body?: { medicaoId?: string; descricao?: string; previa?: boolean; tipo?: string; issRetido?: boolean } };
 type Res = { status: (n: number) => { json: (b: unknown) => void } };
 
 // mesma regra de src/lib/supabase/env.ts: sem variável ou apontando para o projeto legado, usa o projeto atual (onde o usuário loga)
@@ -58,8 +59,11 @@ export default async function handler(req: Req, res: Res) {
   const token = String(req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
   const medicaoId = req.body?.medicaoId;
   const previa = req.body?.previa === true;
+  const tipo = req.body?.tipo ?? "locacao";
   if (!token) return res.status(401).json({ erro: "Faça login novamente" });
   if (!medicaoId) return res.status(400).json({ erro: "Informe a fatura" });
+  if (tipo !== "locacao" && tipo !== "mao_de_obra") return res.status(400).json({ erro: "Tipo de nota inválido (locação ou mão de obra)" });
+  const maoDeObra = tipo === "mao_de_obra";
 
   const pfx = process.env.NFSE_CERT_PFX_BASE64, senha = process.env.NFSE_CERT_SENHA;
   if (!pfx || !senha) return res.status(500).json({ erro: "Certificado não configurado na Vercel (NFSE_CERT_PFX_BASE64 / NFSE_CERT_SENHA)" });
@@ -94,6 +98,20 @@ export default async function handler(req: Req, res: Res) {
   const tomadorCliente = c?.clientes ?? (m.clientes as unknown as { razao_social: string; cnpj: string | null } | null);
   if (!tomadorCliente) return res.status(400).json({ erro: "Fatura sem cliente" });
 
+  // nota de mão de obra: dados fiscais à parte (consulta separada: sem a migration 0099 a nota de locação segue funcionando)
+  const { data: mo } = previa || maoDeObra
+    ? await sb.from("empresas").select("nfse_codigo_servico_mao_obra, nfse_aliquota_iss_mao_obra, nfse_aliquota_simples_mao_obra").eq("id", m.empresa_id).maybeSingle()
+    : { data: null };
+  const fiscalMO = mo as { nfse_codigo_servico_mao_obra: string | null; nfse_aliquota_iss_mao_obra: number | null; nfse_aliquota_simples_mao_obra: number | null } | null;
+  const aliquotaMO = Number(fiscalMO?.nfse_aliquota_iss_mao_obra ?? 5);
+  // no Simples o ISS só sai na nota se for retido pelo tomador; o padrão é reter
+  const issRetido = maoDeObra && (e.regime_tributario === "mei" ? false : req.body?.issRetido ?? e.regime_tributario !== "normal");
+  if (maoDeObra && !previa) {
+    if (!fiscalMO) return res.status(400).json({ erro: "Nota de mão de obra ainda não disponível: aplique a atualização do banco (migration 0099)" });
+    if (!fiscalMO.nfse_codigo_servico_mao_obra)
+      return res.status(400).json({ erro: "Informe o código do serviço de mão de obra (NFS-e) da empresa em Cadastros → Empresas" });
+  }
+
   // contrato com várias placas: uma linha por placa (consulta à parte: sem a migration 0071 fica como antes)
   const { data: comPlacas } = c ? await sb.from("medicoes").select("placas").eq("id", medicaoId).maybeSingle() : { data: null };
   const placas = (Array.isArray(comPlacas?.placas) ? comPlacas.placas : []) as { placa: string; tipo: string | null; dias: number; periodo_inicio: string; periodo_fim: string }[];
@@ -104,6 +122,12 @@ export default async function handler(req: Req, res: Res) {
       ? `Locação de ${placas.length} veículos – período ${dataBR(m.periodo_inicio)} a ${dataBR(m.periodo_fim)}${c.numero ? ` – contrato ${c.numero}` : ""}: `
         + placas.map((p) => `${p.tipo ?? "veículo"} placa ${p.placa} (${p.dias} dias${p.periodo_inicio !== m.periodo_inicio || p.periodo_fim !== m.periodo_fim ? `, ${dataBR(p.periodo_inicio)} a ${dataBR(p.periodo_fim)}` : ""})`).join("; ")
     : c ? `Locação de ${c.veiculos?.tipo ?? "veículo"} placa ${c.veiculos?.placa ?? ""} – período ${dataBR(m.periodo_inicio)} a ${dataBR(m.periodo_fim)}${c.numero ? ` – contrato ${c.numero}` : ""}`
+      : `${descricaoAvulsa(m.descricao, (m.veiculos as unknown as { placa: string } | null)?.placa, m.itens)} – período ${dataBR(m.periodo_inicio)} a ${dataBR(m.periodo_fim)}`,
+    e.nfse_texto_complementar,
+  ].filter(Boolean).join("\n");
+  // mão de obra: com contrato, o texto de locação não serve; avulsa usa o que foi digitado no lançamento
+  const sugestaoMaoObra = [
+    c ? `Prestação de serviço de mão de obra – período ${dataBR(m.periodo_inicio)} a ${dataBR(m.periodo_fim)}${c.numero ? ` – contrato ${c.numero}` : ""}`
       : `${descricaoAvulsa(m.descricao, (m.veiculos as unknown as { placa: string } | null)?.placa, m.itens)} – período ${dataBR(m.periodo_inicio)} a ${dataBR(m.periodo_fim)}`,
     e.nfse_texto_complementar,
   ].filter(Boolean).join("\n");
@@ -122,9 +146,11 @@ export default async function handler(req: Req, res: Res) {
     }
     const { data: propria } = await sb.from("medicoes").select("nfse_descricao").eq("id", m.id).maybeSingle();
     const desta = (propria as { nfse_descricao?: string | null } | null)?.nfse_descricao ?? null;
-    return res.status(200).json({ ok: true, previa: true, sugestao, descricao: desta ?? ultima ?? sugestao, origem: desta ? "fatura" : ultima ? "cliente" : "sugestao" });
+    return res.status(200).json({ ok: true, previa: true, sugestao, sugestaoMaoObra, descricao: desta ?? ultima ?? sugestao, origem: desta ? "fatura" : ultima ? "cliente" : "sugestao",
+      // o que a tela precisa para a nota de mão de obra (null = banco sem a migration 0099)
+      maoDeObra: fiscalMO ? { configurado: !!fiscalMO.nfse_codigo_servico_mao_obra, aliquota: aliquotaMO, regime: e.regime_tributario } : null });
   }
-  const descricaoServico = req.body?.descricao === undefined ? sugestao : String(req.body.descricao).trim();
+  const descricaoServico = req.body?.descricao === undefined ? (maoDeObra ? sugestaoMaoObra : sugestao) : String(req.body.descricao).trim();
   if (!descricaoServico) return res.status(400).json({ erro: "Escreva a descrição do serviço da nota" });
   if (descricaoServico.length > 2000) return res.status(400).json({ erro: `A descrição do serviço passou de 2000 caracteres (${descricaoServico.length})` });
   // guarda antes de enviar: se a Receita recusar, a descrição não se perde
@@ -151,12 +177,15 @@ export default async function handler(req: Req, res: Res) {
     const xml = montarDPS({
       ambiente: ambiente === "producao" ? 1 : 2, serie: 1, numero, emissao: new Date(),
       prestador: { cnpj: e.cnpj, codigoIbge: e.codigo_ibge, regime: e.regime_tributario,
-        codigoServico: e.nfse_codigo_servico, aliquotaIss: Number(e.nfse_aliquota_iss ?? 0),
-        aliquotaSimples: e.nfse_aliquota_simples == null ? null : Number(e.nfse_aliquota_simples) },
+        codigoServico: maoDeObra ? fiscalMO!.nfse_codigo_servico_mao_obra! : e.nfse_codigo_servico, aliquotaIss: Number(e.nfse_aliquota_iss ?? 0),
+        // tributos do Simples da nota de mão de obra incluem o ISS; vazio = usa o da locação
+        aliquotaSimples: maoDeObra && fiscalMO?.nfse_aliquota_simples_mao_obra != null ? Number(fiscalMO.nfse_aliquota_simples_mao_obra)
+          : e.nfse_aliquota_simples == null ? null : Number(e.nfse_aliquota_simples) },
       tomador: { documento: tomadorCliente.cnpj, nome: tomadorCliente.razao_social },
       // vai exatamente o texto da tela (o complemento da empresa já entra na sugestão, editável)
       servico: { descricao: descricaoServico, inicio: m.periodo_inicio, complemento: null },
       valor: Number(m.valor_final),
+      iss: maoDeObra ? { aliquota: aliquotaMO, retido: issRetido } : null,
     });
     xmlEnviado = xmlParaEnvio(assinarDPS(xml, pfx, senha));
     const r = await postComCertificado(SEFIN[ambiente], corpoEnvio(xmlEnviado), lerCertificado(pfx, senha));
@@ -167,6 +196,8 @@ export default async function handler(req: Req, res: Res) {
       ? { nfse_ambiente: ambiente, nfse_dps: numero, nfse_chave: resp.chave, nfse_erro: null, nfse_emitida_em: new Date().toISOString(),
           ...(ambiente === "producao" && resp.numero ? { numero_nf: resp.numero } : {}) }
       : { nfse_ambiente: ambiente, nfse_dps: numero, nfse_erro: resp.erro }).eq("id", m.id);
+    // tipo da nota emitida: gravação à parte, para nunca perder a chave acima se o banco ainda não tiver as colunas (0099)
+    if (resp.ok) await sb.from("medicoes").update({ nfse_tipo: tipo, nfse_iss_retido: maoDeObra ? issRetido : null }).eq("id", m.id);
 
     return resp.ok
       ? res.status(200).json(comRegistro({ ok: true, ambiente, chave: resp.chave, numero: resp.numero }, tentativa))

@@ -56,6 +56,10 @@ export const empresaSchema = z.object({
   nfse_aliquota_iss: z.number().min(0).max(100).nullish().transform((v) => v ?? null),
   nfse_aliquota_simples: z.number().min(0).max(100).nullish().transform((v) => v ?? null),
   nfse_texto_complementar: z.string().trim().max(1000).nullish().transform((v) => (v ? v : null)),
+  // nota de mão de obra (ISS destacado)
+  nfse_codigo_servico_mao_obra: textoOpc,
+  nfse_aliquota_iss_mao_obra: z.number().gt(0, "Informe a alíquota do ISS").max(100).nullish().transform((v) => v ?? 5),
+  nfse_aliquota_simples_mao_obra: z.number().min(0).max(100).nullish().transform((v) => v ?? null),
 });
 export type EmpresaForm = z.infer<typeof empresaSchema>;
 

@@ -512,6 +512,9 @@ function ListaItensFatura({ titulo, nome, exemplo, itens, total, editavel, onCha
   );
 }
 
+type TipoNota = "locacao" | "mao_de_obra";
+type DadosMaoObra = { configurado: boolean; aliquota: number; regime: string | null };
+
 /** Janela da fatura (também aberta pela tela de Repasses, em "Ver fatura"). */
 export function DialogoDetalhe({ medicao: m, baseDias, podeEditar, onOpenChange, onSalvo }: {
   medicao: LinhaMedicao | null; baseDias: number; podeEditar: boolean; onOpenChange: (v: boolean) => void; onSalvo: () => void;
@@ -612,34 +615,46 @@ export function DialogoDetalhe({ medicao: m, baseDias, podeEditar, onOpenChange,
   };
   /** NFS-e no Emissor Nacional pela função da Vercel (certificado fica lá); o ambiente é o da variável NFSE_AMBIENTE */
   /** descrição do serviço da nota: escrita por quem emite (abre preenchida com a última do cliente ou a sugestão) */
-  const [descNota, setDescNota] = React.useState<{ texto: string; sugestao: string; origem: string } | null>(null);
+  /** tipo = nota de locação (como sempre) ou de mão de obra (ISS destacado); mo = dados fiscais da mão de obra da empresa (null = banco sem a 0099) */
+  const [descNota, setDescNota] = React.useState<{ texto: string; sugestao: string; sugestaoMaoObra: string; origem: string;
+    tipo: TipoNota; issRetido: boolean; mo: DadosMaoObra | null } | null>(null);
   const chamarEmissao = async (corpo: Record<string, unknown>) => {
     const { data } = await createClient().auth.getSession();
     const r = await fetch("/api/nfse/emitir", {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token ?? ""}` },
       body: JSON.stringify(corpo),
     });
-    return { r, j: (await r.json().catch(() => ({}))) as { ok?: boolean; erro?: string; chave?: string; numero?: string; ambiente?: string; aviso?: string; descricao?: string; sugestao?: string; origem?: string } };
+    return { r, j: (await r.json().catch(() => ({}))) as { ok?: boolean; erro?: string; chave?: string; numero?: string; ambiente?: string; aviso?: string; descricao?: string;
+      sugestao?: string; sugestaoMaoObra?: string; origem?: string; maoDeObra?: DadosMaoObra | null } };
   };
+  /** troca o tipo da nota; se o texto ainda é a sugestão do tipo anterior, troca pela do novo */
+  const mudarTipoNota = (tipo: TipoNota) => setDescNota((d) => {
+    if (!d) return d;
+    const de = (t: TipoNota) => (t === "mao_de_obra" ? d.sugestaoMaoObra : d.sugestao);
+    return { ...d, tipo, texto: d.texto === de(d.tipo) ? de(tipo) : d.texto };
+  });
   const abrirEmissao = async () => {
     if (!m) return;
     setEmitindo(true);
     try {
       const { r, j } = await chamarEmissao({ medicaoId: m.id, previa: true });
       if (!j.ok) return void toast.error(`NFS-e: ${j.erro ?? `HTTP ${r.status}`}`, { duration: 30_000 });
-      setDescNota({ texto: j.descricao ?? "", sugestao: j.sugestao ?? "", origem: j.origem ?? "sugestao" });
+      const mo = j.maoDeObra ?? null;
+      setDescNota({ texto: j.descricao ?? "", sugestao: j.sugestao ?? "", sugestaoMaoObra: j.sugestaoMaoObra ?? j.sugestao ?? "", origem: j.origem ?? "sugestao",
+        // no Simples o ISS só sai na nota se for retido pelo tomador: começa marcado
+        tipo: "locacao", issRetido: mo?.regime !== "normal" && mo?.regime !== "mei", mo });
     } catch (e) {
       toast.error(`Falha ao preparar a emissão: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setEmitindo(false);
     }
   };
-  const emitirNota = async (descricao: string) => {
+  const emitirNota = async (nf: { texto: string; tipo: TipoNota; issRetido: boolean }) => {
     if (!m) return;
-    if (!descricao.trim()) return void toast.error("Escreva a descrição do serviço da nota");
+    if (!nf.texto.trim()) return void toast.error("Escreva a descrição do serviço da nota");
     setEmitindo(true);
     try {
-      const { r, j } = await chamarEmissao({ medicaoId: m.id, descricao });
+      const { r, j } = await chamarEmissao({ medicaoId: m.id, descricao: nf.texto, tipo: nf.tipo, ...(nf.tipo === "mao_de_obra" ? { issRetido: nf.issRetido } : {}) });
       if (j.ok) { setDescNota(null); toast.success(`NFS-e ${j.numero ?? ""} emitida (${j.ambiente}) · chave ${j.chave}`, { duration: 15_000 }); void carregarNota(m.id); onSalvo(); }
       else toast.error(`NFS-e não emitida${j.ambiente ? ` (${j.ambiente})` : ""}: ${j.erro ?? `HTTP ${r.status}`}`, { duration: 30_000 });
       // o envio aconteceu mas o histórico (nfse_tentativas) não gravou: avisar, senão a evidência some sem ninguém saber
@@ -865,21 +880,51 @@ export function DialogoDetalhe({ medicao: m, baseDias, podeEditar, onOpenChange,
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-1.5">
+                <Label htmlFor="nfse-tipo">Tipo de nota</Label>
+                <SelectSimples id="nfse-tipo" value={descNota?.tipo ?? "locacao"} onChange={(v) => mudarTipoNota((v as TipoNota | null) ?? "locacao")}
+                  opcoes={[{ value: "locacao", label: "Locação" },
+                    ...(descNota?.mo ? [{ value: "mao_de_obra", label: `Mão de obra (ISS ${descNota.mo.aliquota.toLocaleString("pt-BR")}%)` }] : [])]} />
+                {!descNota?.mo && <p className="text-xs text-muted-foreground">Nota de mão de obra disponível depois da atualização do banco (migration 0099).</p>}
+              </div>
+              {descNota?.tipo === "mao_de_obra" && descNota.mo && (() => {
+                const { aliquota, configurado, regime } = descNota.mo;
+                const iss = Math.round(m.valor_final * aliquota) / 100;
+                return (
+                  <div className="space-y-2 rounded-md border p-3 text-sm">
+                    {!configurado && <p className="font-medium text-status-critico">Cadastre o código do serviço de mão de obra da empresa em Cadastros → Empresas antes de emitir.</p>}
+                    <p>ISS {aliquota.toLocaleString("pt-BR")}% sobre <Moeda valor={m.valor_final} /> = <span className="font-semibold"><Moeda valor={iss} /></span></p>
+                    {regime !== "mei" && (
+                      <label className="flex items-center gap-2">
+                        <Checkbox checked={descNota.issRetido} onCheckedChange={(v) => setDescNota((d) => d && { ...d, issRetido: v === true })} />
+                        ISS retido pelo cliente (ele desconta e paga o ISS à prefeitura)
+                      </label>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      {descNota.issRetido
+                        ? <>Valor líquido da nota: <Moeda valor={Math.round((m.valor_final - iss) * 100) / 100} />. A fatura no sistema continua com o valor cheio.</>
+                        : regime === "normal" ? "ISS não retido: a empresa paga o ISS na guia da prefeitura."
+                        : "Sem retenção, no Simples o ISS é pago no DAS e a Receita não deixa a alíquota sair na nota."}
+                    </p>
+                  </div>
+                );
+              })()}
+              <div className="space-y-1.5">
                 <Label htmlFor="nfse-descricao">Descrição do serviço</Label>
                 <Textarea id="nfse-descricao" rows={9} maxLength={2000} value={descNota?.texto ?? ""} autoFocus
                   onChange={(e) => setDescNota((d) => d && { ...d, texto: e.target.value })} />
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                   <span>{(descNota?.texto.length ?? 0)}/2000 caracteres · {m.cliente_fantasia} · <Moeda valor={m.valor_final} /></span>
                   <span className="flex gap-1">
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setDescNota((d) => d && { ...d, texto: d.sugestao })}>Usar dados da fatura</Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setDescNota((d) => d && { ...d, texto: d.tipo === "mao_de_obra" ? d.sugestaoMaoObra : d.sugestao })}>Usar dados da fatura</Button>
                     <Button type="button" variant="ghost" size="sm" onClick={() => setDescNota((d) => d && { ...d, texto: "" })}>Limpar</Button>
                   </span>
                 </div>
               </div>
               <DialogFooter>
                 <Button variant="outline" disabled={emitindo} onClick={() => setDescNota(null)}>Cancelar</Button>
-                <Button disabled={emitindo || !descNota?.texto.trim()} onClick={() => descNota && void emitirNota(descNota.texto)}>
-                  {emitindo ? <Loader2 className="animate-spin" /> : <FileText />} Emitir NF
+                <Button disabled={emitindo || !descNota?.texto.trim() || (descNota.tipo === "mao_de_obra" && !descNota.mo?.configurado)}
+                  onClick={() => descNota && void emitirNota(descNota)}>
+                  {emitindo ? <Loader2 className="animate-spin" /> : <FileText />} Emitir NF{descNota?.tipo === "mao_de_obra" ? " de mão de obra" : " de locação"}
                 </Button>
               </DialogFooter>
             </DialogContent>

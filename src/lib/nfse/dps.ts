@@ -23,6 +23,11 @@ export interface DadosDPS {
   /** inicio = data em que a prestação começou (dCompet); complemento = texto fixo da empresa (ex.: dados bancários), no fim */
   servico: { descricao: string; inicio: string; complemento?: string | null };
   valor: number;
+  /**
+   * ISS destacado na nota (nota de mão de obra). Sem isto fica como a de locação: ISS não retido e, no Simples, sem alíquota.
+   * retido = o tomador retém e paga o ISS (tpRetISSQN 2): no Simples é o único jeito de a alíquota sair na nota (E0625).
+   */
+  iss?: { aliquota: number; retido: boolean } | null;
 }
 
 const digitos = (s: string | null | undefined) => (s ?? "").replace(/\D/g, "");
@@ -56,8 +61,13 @@ export function montarDPS(d: DadosDPS): string {
   const discriminacao = [d.servico.descricao, d.servico.complemento].filter(Boolean).join("\n");
   const op = OP_SIMPLES[d.prestador.regime];
   const regTrib = `<regTrib><opSimpNac>${op}</opSimpNac>${op === 3 ? "<regApTribSN>1</regApTribSN>" : ""}<regEspTrib>0</regEspTrib></regTrib>`;
-  // ISS não retido (tpRetISSQN = 1): no Simples/MEI o ISS vai no DAS e a Sefin proíbe a alíquota (E0625); só o regime normal informa
-  const pAliq = d.prestador.regime === "normal" ? `<pAliq>${dec2(d.prestador.aliquotaIss)}</pAliq>` : "";
+  // ISS não retido (tpRetISSQN = 1): no Simples/MEI o ISS vai no DAS e a Sefin proíbe a alíquota (E0625); só o regime normal informa.
+  // Retido pelo tomador (tpRetISSQN = 2, nota de mão de obra): a alíquota vai sempre (no Simples é obrigatória com retenção)
+  const retido = !!d.iss?.retido;
+  if (retido && d.prestador.regime === "mei") throw new Error("MEI não emite nota com ISS retido");
+  const aliquota = d.iss ? d.iss.aliquota : d.prestador.aliquotaIss;
+  if (d.iss && !(aliquota > 0 && aliquota <= 100)) throw new Error("Alíquota do ISS da nota de mão de obra inválida");
+  const pAliq = d.prestador.regime === "normal" || retido ? `<pAliq>${dec2(aliquota)}</pAliq>` : "";
   // ME/EPP não pode usar indTotTrib (E0712): informa o percentual de tributos do Simples; MEI não pode pTotTribSN (E0710)
   if (op === 3 && d.prestador.aliquotaSimples == null) throw new Error("Informe os tributos do Simples na nota (%) em Cadastros → Empresas");
   const totTrib = op === 3 ? `<pTotTribSN>${dec2(d.prestador.aliquotaSimples!)}</pTotTribSN>` : "<indTotTrib>0</indTotTrib>";
@@ -75,7 +85,7 @@ export function montarDPS(d: DadosDPS): string {
     `<serv><locPrest><cLocPrestacao>${d.prestador.codigoIbge}</cLocPrestacao></locPrest>` +
     `<cServ><cTribNac>${cTribNac}</cTribNac>${cTribMun}<xDescServ>${esc(discriminacao.slice(0, 2000))}</xDescServ></cServ></serv>` +
     `<valores><vServPrest><vServ>${dec2(d.valor)}</vServ></vServPrest>` +
-    `<trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN>${pAliq}</tribMun>` +
+    `<trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>${retido ? 2 : 1}</tpRetISSQN>${pAliq}</tribMun>` +
     `<totTrib>${totTrib}</totTrib></trib></valores>` +
     `</infDPS></DPS>`
   );
