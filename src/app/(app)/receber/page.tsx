@@ -126,6 +126,9 @@ export default function ReceberPage() {
       templates: { email: cfg.template_cobranca_email, whatsapp: cfg.template_cobranca_whatsapp },
       podeEditar: podeEscrever(s, "receber"),
       soAvulsas: s.soFaturasAvulsas,
+      // janela da fatura (Ver fatura): edita só quem pode mexer no Faturamento; base de dias do proporcional igual ao Faturamento
+      podeEditarFatura: podeEscrever(s, "medicoes"),
+      baseDias: Number(cfg.base_dias_mes) || 30,
     };
   }, [searchParams, sessao?.empresaId]);
 

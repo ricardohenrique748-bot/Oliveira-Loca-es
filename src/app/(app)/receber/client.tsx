@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { Ban, Barcode, FileDown, HandCoins, Loader2, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import { Ban, Barcode, FileDown, HandCoins, Loader2, Plus, Receipt, RefreshCw, Search, Trash2 } from "lucide-react";
+import { DialogoDetalhe, type LinhaMedicao } from "../medicoes/client";
+import { carregarFatura } from "../medicoes/carregar-fatura";
 import { IconeEmail, IconeWhatsApp } from "@/components/app/icones";
 import { Badge, Label, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/basicos";
 import { Button } from "@/components/ui/button";
@@ -51,11 +53,23 @@ const FAIXAS = [
   { chave: "90+", rotulo: "+90 dias", tom: "critico" as const },
 ];
 
-export function ReceberCliente({ linhas, total, pagina, tamanho, aging, clientes, contas, contatos, templates, podeEditar, soAvulsas = false, veRepasse = false }: {
+export function ReceberCliente({ linhas, total, pagina, tamanho, aging, clientes, contas, contatos, templates, podeEditar, soAvulsas = false, veRepasse = false, podeEditarFatura = false, baseDias = 30 }: {
   linhas: LinhaReceber[]; total: number; pagina: number; tamanho: number; aging: Record<string, number>; clientes: Opcao[];
   contas: Conta[]; contatos: ContatoCobranca[]; templates: { email: string; whatsapp: string }; podeEditar: boolean; soAvulsas?: boolean; veRepasse?: boolean;
+  podeEditarFatura?: boolean; baseDias?: number;
 }) {
   const router = useRouter();
+  const [abrindoFatura, setAbrindoFatura] = React.useState<string | null>(null);
+  const [fatura, setFatura] = React.useState<LinhaMedicao | null>(null);
+  /** abre a janela da fatura (medição) — a mesma do Faturamento e de Repasses */
+  const verFatura = React.useCallback(async (id: string) => {
+    setAbrindoFatura(id);
+    try {
+      const f = await carregarFatura(id);
+      if (f) setFatura(f); else toast.error("Fatura não encontrada");
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível abrir a fatura"); }
+    finally { setAbrindoFatura(null); }
+  }, []);
   const url = useUrlParams();
   const [baixando, setBaixando] = React.useState<LinhaReceber | null>(null);
   const [lote, setLote] = React.useState<LinhaReceber[] | null>(null);
@@ -109,6 +123,10 @@ export function ReceberCliente({ linhas, total, pagina, tamanho, aging, clientes
       <div className="whitespace-nowrap leading-tight">
         {formatData(m.data_vencimento)}{m.status_exibicao === "vencido" && m.dias_atraso ? <Badge variant="critico" className="ml-1 px-1.5 py-0 text-[11px]">{m.dias_atraso} d</Badge> : null}
         <p className="text-[11px] text-muted-foreground">emissão {formatData(m.data_emissao)}</p>
+        <button type="button" onClick={(e) => { e.stopPropagation(); void verFatura(m.id); }} disabled={abrindoFatura === m.id} title="Abrir a fatura"
+          className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-primary-ink underline decoration-dotted underline-offset-2 hover:decoration-solid disabled:opacity-60">
+          {abrindoFatura === m.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Receipt className="h-3 w-3" />} Ver fatura
+        </button>
       </div>
     ) },
     { accessorKey: "valor_final", header: "Valor", meta: { direita: true, ordem: "valor_final" }, cell: ({ row: { original: m } }) => (
@@ -157,7 +175,7 @@ export function ReceberCliente({ linhas, total, pagina, tamanho, aging, clientes
         </div>
       );
     } },
-  ], [linhas, contatosDe, mensagem, templates, podeEditar, empresasBoleto, veRepasse]);
+  ], [linhas, contatosDe, mensagem, templates, podeEditar, empresasBoleto, veRepasse, verFatura, abrindoFatura]);
 
   const totalAberto = Object.values(aging).reduce((a, b) => a + b, 0);
   const faixaAtual = url.get("faixa");
@@ -225,6 +243,8 @@ export function ReceberCliente({ linhas, total, pagina, tamanho, aging, clientes
       <DialogoBaixa medicao={baixando} contas={contas} podeEditar={podeEditar} onOpenChange={(v) => !v && setBaixando(null)} onFeito={() => router.refresh()} />
       <DialogoLancar aberto={lancando} onOpenChange={setLancando} onEscolher={(m) => { setLancando(false); setBaixando(m); }} />
       <DialogoLote lote={lote} contas={contas} onOpenChange={(v) => !v && setLote(null)} onFeito={() => router.refresh()} />
+      <DialogoDetalhe medicao={fatura} baseDias={baseDias} podeEditar={podeEditarFatura} onOpenChange={(v) => !v && setFatura(null)}
+        onSalvo={() => { setFatura(null); router.refresh(); }} />
       <DialogoBoleto medicao={boletoDe} contas={contas.filter((c) => c.boleto)} podeEditar={podeEditar} onOpenChange={(v) => !v && setBoletoDe(null)} onFeito={() => router.refresh()} />
       <p className="text-xs text-muted-foreground">Cobrança usa os contatos marcados “recebe fatura” do cliente/obra e os templates em <Link href="/configuracoes" className="underline">Configurações</Link>.</p>
     </div>
