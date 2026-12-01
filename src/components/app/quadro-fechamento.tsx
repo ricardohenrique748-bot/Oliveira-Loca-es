@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { formatBRL } from "@/lib/calculos/dinheiro";
 import { DESCONTOS_FECHAMENTO, HORAS_DIARIA_PADRAO, HORAS_FRANQUIA_PADRAO, MAX_AVARIAS, calcularFechamento, formatHorasRelogio, type AvariaEspelho, type FechamentoEspelho } from "@/lib/calculos/espelho";
 
-type Chave = Exclude<keyof FechamentoEspelho, "por_hora" | "modo" | "avarias">;
+type Chave = Exclude<keyof FechamentoEspelho, "por_hora" | "modo" | "avarias" | "hora_extra">;
 
 const fmtDias = (n: number) => n.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
 
@@ -31,10 +31,12 @@ function Linha({ rotulo, valor, destaque, forte, rs = true }: { rotulo: React.Re
  * Fechamento do espelho no formato da planilha: valor mensal / valor hora, descontos, horas excedentes,
  * mobilização, dias em reparo, totais. Editável na tela interna; só leitura na página do cliente.
  */
-export function QuadroFechamento({ totalHoras, diasLancados = 0, valorMensal, franquia, fechamento, editavel, onValorMensal, onFranquia, onFechamento }: {
+export function QuadroFechamento({ totalHoras, diasLancados = 0, horasDosDias = [], valorMensal, franquia, fechamento, editavel, onValorMensal, onFranquia, onFechamento }: {
   totalHoras: number;
   /** dias com horas lançadas (na diária, são as diárias cobradas se os dias não forem digitados) */
   diasLancados?: number;
+  /** horas de cada dia do espelho (hora extra da diária) */
+  horasDosDias?: readonly (number | null)[];
   valorMensal: number | null;
   franquia: number | null;
   fechamento: FechamentoEspelho;
@@ -43,14 +45,14 @@ export function QuadroFechamento({ totalHoras, diasLancados = 0, valorMensal, fr
   onFranquia?: (v: number | null) => void;
   onFechamento?: (f: FechamentoEspelho) => void;
 }) {
-  const r = calcularFechamento(totalHoras, valorMensal, franquia, fechamento, diasLancados);
+  const r = calcularFechamento(totalHoras, valorMensal, franquia, fechamento, diasLancados, horasDosDias);
   const mudar = (k: Chave, v: number | null) => onFechamento?.({ ...fechamento, [k]: v });
   const diaria = fechamento.modo === "diaria";
   /** troca mensal / diária: as horas de referência acompanham (220 h no mês, 10 h no dia) e os dias digitados zeram */
   const trocarModo = (modo: "mensal" | "diaria") => {
     if (modo === (diaria ? "diaria" : "mensal")) return;
     const resto: FechamentoEspelho = { ...fechamento };
-    delete resto.dias_trabalhados; delete resto.horas_dia; delete resto.por_hora; delete resto.dias_reparo; delete resto.modo;
+    delete resto.dias_trabalhados; delete resto.horas_dia; delete resto.por_hora; delete resto.dias_reparo; delete resto.modo; delete resto.hora_extra;
     onFechamento?.(modo === "diaria" ? { ...resto, modo: "diaria" } : resto);
     onFranquia?.(modo === "diaria" ? HORAS_DIARIA_PADRAO : HORAS_FRANQUIA_PADRAO);
   };
@@ -101,10 +103,19 @@ export function QuadroFechamento({ totalHoras, diasLancados = 0, valorMensal, fr
 
       {!r && editavel && <p className="border-b px-3 py-2 text-xs text-muted-foreground">Informe o {diaria ? "valor da diária" : "valor mensal"} para calcular o fechamento.</p>}
 
-      {diaria ? (
-        r && <p className="border-b px-3 py-2 text-xs">Cobrado por diária: {fmtDias(r.diasTrabalhados)} diária(s) × {formatBRL(valorMensal)}
-          {!r.diasDigitados && <span className="text-muted-foreground"> · dias com horas lançadas no espelho (dá para digitar as diárias abaixo)</span>}</p>
-      ) : editavel ? (
+      {diaria ? (<>
+        {r && <p className="border-b px-3 py-2 text-xs">Cobrado por diária: {fmtDias(r.diasTrabalhados)} diária(s) × {formatBRL(valorMensal)}
+          {!r.diasDigitados && <span className="text-muted-foreground"> · dias com horas lançadas no espelho (dá para digitar as diárias abaixo)</span>}</p>}
+        {editavel ? (
+          <label className="flex cursor-pointer items-center gap-2 border-b px-3 py-2 text-xs">
+            <Checkbox checked={!!fechamento.hora_extra} onCheckedChange={(v) => onFechamento?.({ ...fechamento, hora_extra: v === true })} />
+            <span>Cobrar hora excedente: em cada dia, o que passar de {franquia ?? HORAS_DIARIA_PADRAO} h × valor hora
+              {r && fechamento.hora_extra && <strong className="ml-1">· {formatHorasRelogio(r.horasExcedentes)} × {formatBRL(r.valorHora)}</strong>}</span>
+          </label>
+        ) : fechamento.hora_extra && r && r.horasExcedentes > 0 && (
+          <p className="border-b px-3 py-2 text-xs">Hora excedente (acima de {fmtDias(r.horasDia)} h/dia): {formatHorasRelogio(r.horasExcedentes)} × {formatBRL(r.valorHora)}</p>
+        )}
+      </>) : editavel ? (
         <label className="flex cursor-pointer items-center gap-2 border-b px-3 py-2 text-xs">
           <Checkbox checked={!!fechamento.por_hora} onCheckedChange={(v) => onFechamento?.({ ...fechamento, por_hora: v === true })} />
           <span>Abaixo de {franquia ?? "-"} h no mês, cobrar só as horas trabalhadas (horas × valor hora)
@@ -116,7 +127,7 @@ export function QuadroFechamento({ totalHoras, diasLancados = 0, valorMensal, fr
 
       <div>
         {DESCONTOS_FECHAMENTO.map(([k, rotulo]) => <Linha key={k} rotulo={rotulo} valor={campoValor(k)} />)}
-        {!diaria && <Linha destaque rotulo={<>Pagamento horas excedente{r && r.horasExcedentes > 0 ? ` ${formatHorasRelogio(r.horasExcedentes).toUpperCase()}` : ""}</>}
+        {(!diaria || fechamento.hora_extra) && <Linha destaque rotulo={<>Pagamento horas excedente{r && r.horasExcedentes > 0 ? ` ${formatHorasRelogio(r.horasExcedentes).toUpperCase()}` : ""}</>}
           valor={calculado(r?.valorExcedente)} />}
         <Linha rotulo="Mobilização" valor={campoValor("mobilizacao")} />
         <Linha rotulo="Desmobilização" valor={campoValor("desmobilizacao")} />

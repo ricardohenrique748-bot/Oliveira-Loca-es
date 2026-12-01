@@ -195,6 +195,18 @@ describe("fechamento por diária e avarias", () => {
     expect(r.diasDigitados).toBe(true);
   });
 
+  it("diária com hora extra: cada dia acima das horas do dia × valor hora", () => {
+    // 14 diárias de 1.700 (10 h/dia → 170/h); 11:45 e 11:02 → 1:45 + 1:02 = 2:47 → 2,47 × 170
+    const horas = [10, 9.5, 11.75, 11.03];
+    const r = calcularFechamento(42.28, 1700, 10, { modo: "diaria", dias_trabalhados: 14, hora_extra: true }, 4, horas)!;
+    expect(r.horasExcedentes).toBe(2.78);
+    expect(r.valorExcedente).toBe(419.9);
+    expect(r.totalBruto).toBe(23800 + 419.9);
+    // sem marcar hora extra, nada muda
+    expect(calcularFechamento(42.28, 1700, 10, { modo: "diaria", dias_trabalhados: 14 }, 4, horas)!.valorExcedente).toBe(0);
+    expect(normalizarFechamento({ modo: "diaria", hora_extra: true })).toEqual({ modo: "diaria", hora_extra: true });
+  });
+
   it("avarias somam no bruto (mensal e diária) e os descontos saem do líquido", () => {
     const avarias = [{ descricao: "Para-brisa", valor: 1200 }, { descricao: "Retrovisor", valor: 350.5 }];
     const d = calcularFechamento(80, 1700, 10, { modo: "diaria", avarias, combustivel: 100 }, 2)!;

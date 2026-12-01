@@ -205,7 +205,7 @@ export default function AprovacaoEspelhoPage() {
       {/* fechamento no formato da planilha (só quando a Oliveira informou o valor mensal) */}
       {valorMensal != null && (
         <div className="mt-4">
-          <QuadroFechamento totalHoras={espelho.total_horas} diasLancados={diasLancados} valorMensal={valorMensal} franquia={franquia} fechamento={normalizarFechamento(espelho.fechamento)} />
+          <QuadroFechamento totalHoras={espelho.total_horas} diasLancados={diasLancados} horasDosDias={dias.map((l) => l.horas)} valorMensal={valorMensal} franquia={franquia} fechamento={normalizarFechamento(espelho.fechamento)} />
         </div>
       )}
 

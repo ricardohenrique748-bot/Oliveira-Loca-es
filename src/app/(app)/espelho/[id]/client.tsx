@@ -199,7 +199,7 @@ export function EditorEspelho({ espelho, podeEditar, opcoes }: { espelho: Espelh
 
       {/* fechamento no formato da planilha do cliente (em cima: o total já aparece ao lançar as horas) */}
       <div className="mb-4">
-        <QuadroFechamento totalHoras={total} diasLancados={diasLancados} valorMensal={valorMensal} franquia={franquia} fechamento={fechamento} editavel={editavel}
+        <QuadroFechamento totalHoras={total} diasLancados={diasLancados} horasDosDias={linhasDoPeriodo(linhas, per).map((l) => l.horas)} valorMensal={valorMensal} franquia={franquia} fechamento={fechamento} editavel={editavel}
           onValorMensal={setValorMensal} onFranquia={setFranquia} onFechamento={setFechamento} />
       </div>
 

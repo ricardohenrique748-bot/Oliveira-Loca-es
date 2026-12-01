@@ -267,6 +267,8 @@ export interface FechamentoEspelho {
   horas_dia?: number | null;
   /** abaixo das horas do mês, cobra só as horas trabalhadas × valor hora */
   por_hora?: boolean;
+  /** diária: cobra, em cada dia, as horas acima das horas do dia × valor hora */
+  hora_extra?: boolean;
 }
 
 export const DESCONTOS_FECHAMENTO = [
@@ -307,6 +309,7 @@ export function normalizarFechamento(v: unknown): FechamentoEspelho {
   const out: FechamentoEspelho = {};
   for (const k of chaves) if (typeof o[k] === "number") out[k] = o[k] as number;
   if (o.por_hora === true) out.por_hora = true;
+  if (o.hora_extra === true) out.hora_extra = true;
   if (o.modo === "diaria") out.modo = "diaria";
   if (Array.isArray(o.avarias)) {
     const avs = (o.avarias as unknown[]).flatMap((a): AvariaEspelho[] => {
@@ -331,19 +334,27 @@ export function totalAvarias(f: FechamentoEspelho): number {
  */
 export function calcularFechamento(totalHorasEspelho: number, valorMensal: number | null, horasFranquia: number | null, f: FechamentoEspelho,
   /** dias com horas lançadas: na diária, são as diárias cobradas quando os dias não forem digitados */
-  diasLancados = 0): ResultadoFechamento | null {
+  diasLancados = 0,
+  /** horas de cada dia do espelho: na diária com hora extra, o que passar das horas do dia é cobrado */
+  horasDosDias: readonly (number | null)[] = []): ResultadoFechamento | null {
   const avarias = totalAvarias(f);
   const totalDescontos = arredonda2(DESCONTOS_FECHAMENTO.reduce((s, [k]) => s + num(f[k]), 0));
   if (f.modo === "diaria") {
     // valorMensal = valor da diária; horasFranquia = horas de um dia
     if (!valorMensal) return null;
     const horasDia = horasFranquia && horasFranquia > 0 ? horasFranquia : HORAS_DIARIA_PADRAO;
+    const valorHora = arredonda2(valorMensal / horasDia);
     const diasTrabalhados = arredonda2(typeof f.dias_trabalhados === "number" ? Math.max(0, f.dias_trabalhados) : diasLancados);
     const valorDiasTrabalhados = arredonda2(diasTrabalhados * valorMensal);
-    const totalBruto = arredonda2(valorDiasTrabalhados + num(f.mobilizacao) + num(f.desmobilizacao) + avarias);
+    // hora extra: em cada dia, os minutos acima das horas do dia (ex.: 11:45 com 10 h/dia → 1:45)
+    const minExtra = f.hora_extra
+      ? horasDosDias.reduce<number>((s, h) => s + Math.max(0, Math.round(num(h) * 60) - Math.round(horasDia * 60)), 0) : 0;
+    const excedente = minExtra / 60;
+    const valorExcedente = arredonda2(horasComoNaPlanilha(excedente) * valorHora);
+    const totalBruto = arredonda2(valorDiasTrabalhados + valorExcedente + num(f.mobilizacao) + num(f.desmobilizacao) + avarias);
     return {
       modo: "diaria", totalAvarias: avarias,
-      valorHora: arredonda2(valorMensal / horasDia), horasExcedentes: 0, valorExcedente: 0, total: valorDiasTrabalhados,
+      valorHora, horasExcedentes: arredonda2(excedente), valorExcedente, total: arredonda2(valorDiasTrabalhados + valorExcedente),
       diasBase: 0, diasReparo: 0, diasTrabalhados, valorDiasReparo: 0, valorDiasTrabalhados, porHora: false, horasDia,
       diasDigitados: typeof f.dias_trabalhados === "number", totalDescontos, totalBruto, totalLiquido: arredonda2(totalBruto - totalDescontos),
     };
