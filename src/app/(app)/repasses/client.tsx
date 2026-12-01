@@ -419,10 +419,15 @@ export function RepassesCliente({ repasses, abatimentos, locadores, placas, desc
         </Card>
       )}
 
-      <DialogoReciboRepasse onExtrato={(ids) => { const rs = repasses.filter((x) => ids.includes(x.id)); if (rs.length) void extrato(locadorDe(rs[0].locador_id, rs[0].locador_nome), rs); }}
+      <DialogoReciboRepasse onExtrato={(ids) => {
+          const rs = repasses.filter((x) => ids.includes(x.id));
+          // o extrato usa os dados da tela: repasse marcado que não está na lista (ex.: já pago, com filtro "Pendentes") ficaria de fora
+          if (rs.length < ids.length) return void toast.error("Alguns repasses marcados não estão na lista. Mude a situação para “Todos” para gerar o extrato com eles (o recibo sai completo).");
+          if (rs.length) void extrato(locadorDe(rs[0].locador_id, rs[0].locador_nome), rs);
+        }}
         repasse={recibo ? repasses.find((x) => x.id === recibo.id) ?? recibo : null} doParceiro={recibo ? repasses.filter((x) => x.locador_id === recibo.locador_id && x.status !== "cancelado"
-          // da placa clicada, todos (até os pagos, para reemitir); das outras placas, só os que ainda vão ser pagos
-          && (x.veiculo_id === recibo.veiculo_id || x.status !== "pago")) : []}
+          // os pagos (de qualquer placa) também entram: o recibo busca no banco os que a lista filtrada não mostra
+          ) : []}
         podeEditar={podeEditar} onOpenChange={(v) => !v && setRecibo(null)} onSalvo={() => router.refresh()} />
       <Confirmar aberto={!!desfazendo} onOpenChange={(v) => !v && setDesfazendo(null)}
         titulo="Desfazer o pagamento deste repasse?"

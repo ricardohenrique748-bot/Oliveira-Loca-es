@@ -14,7 +14,8 @@ import { somar } from "@/lib/calculos";
 import { formatBRL, formatData, formatPeriodo, formatPlaca } from "@/lib/format";
 import { baixarReciboDescontosPDF, baixarReciboRepassePDF, type ItemRecibo } from "@/lib/documentos/baixar";
 
-type RepasseRecibo = { id: string; placa: string; periodo_inicio: string; periodo_fim: string; valor_liquido: number; status: string; valor_bruto?: number; valor_abatimentos?: number };
+type RepasseRecibo = { id: string; placa: string; periodo_inicio: string; periodo_fim: string; valor_liquido: number; status: string; valor_bruto?: number; valor_abatimentos?: number;
+  locador_id?: string; data_pagamento?: string | null };
 type Tipo = "acrescimos" | "descontos";
 const VAZIO: Record<Tipo, ItemRecibo[]> = { acrescimos: [], descontos: [] };
 /** acréscimos − descontos */
@@ -49,6 +50,24 @@ export function DialogoReciboRepasse({ repasse, doParceiro, podeEditar, onOpenCh
   const editavel = !!repasse && podeEditar && (repasse.status === "previsto" || repasse.status === "liberado");
 
   const repasseId = repasse?.id;
+  // repasses do parceiro direto do banco: a lista da tela pode estar filtrada (padrão: só pendentes) e esconder os já pagos
+  const locadorId = repasse?.locador_id;
+  const [doBanco, setDoBanco] = React.useState<RepasseRecibo[]>([]);
+  React.useEffect(() => {
+    setDoBanco([]);
+    if (!locadorId) return;
+    let vivo = true;
+    createClient().from("repasses_v")
+      .select("id, placa, periodo_inicio, periodo_fim, valor_liquido, valor_bruto, valor_abatimentos, status, locador_id, data_pagamento")
+      .eq("locador_id", locadorId).neq("status", "cancelado").order("periodo_inicio", { ascending: false }).limit(60)
+      .then(({ data, error }) => {
+        if (!vivo || error) return;
+        setDoBanco((data ?? []).map((x) => ({ id: x.id!, placa: x.placa ?? "", periodo_inicio: x.periodo_inicio!, periodo_fim: x.periodo_fim!, valor_liquido: Number(x.valor_liquido ?? 0),
+          valor_bruto: Number(x.valor_bruto ?? 0), valor_abatimentos: Number(x.valor_abatimentos ?? 0), status: x.status ?? "", locador_id: x.locador_id ?? undefined, data_pagamento: x.data_pagamento })));
+      });
+    return () => { vivo = false; };
+  }, [locadorId, repasse?.valor_liquido]);
+
   React.useEffect(() => {
     if (!repasseId) return;
     setMarcados(new Set([repasseId]));
@@ -80,7 +99,9 @@ export function DialogoReciboRepasse({ repasse, doParceiro, podeEditar, onOpenCh
   }, [repasseId, liquidoLista]);
 
   // a placa clicada primeiro; depois as outras do parceiro
-  const opcoes = [...doParceiro].sort((a, b) => Number(b.placa === repasse?.placa) - Number(a.placa === repasse?.placa)
+  // os da tela (mais atualizados) + os do banco que a lista não mostra (pagos, outras competências)
+  const todosDoParceiro = [...doParceiro, ...doBanco.filter((b) => !doParceiro.some((x) => x.id === b.id))];
+  const opcoes = [...todosDoParceiro].sort((a, b) => Number(b.placa === repasse?.placa) - Number(a.placa === repasse?.placa)
     || a.placa.localeCompare(b.placa) || a.periodo_inicio.localeCompare(b.periodo_inicio));
   const variasPlacas = new Set(opcoes.map((r) => r.placa)).size > 1;
   const escolhidos = opcoes.filter((r) => marcados.has(r.id));
@@ -147,7 +168,8 @@ export function DialogoReciboRepasse({ repasse, doParceiro, podeEditar, onOpenCh
               {opcoes.map((r) => (
                 <label key={r.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm">
                   <Checkbox checked={marcados.has(r.id)} onCheckedChange={(v) => marcar(r.id, v === true)} aria-label={`Incluir ${formatPlaca(r.placa)} ${formatPeriodo(r.periodo_inicio, r.periodo_fim)}`} />
-                  <span className="flex-1">Repasse · {variasPlacas && <span className="font-mono">{formatPlaca(r.placa)} · </span>}{formatPeriodo(r.periodo_inicio, r.periodo_fim)}</span>
+                  <span className="flex-1">Repasse · {variasPlacas && <span className="font-mono">{formatPlaca(r.placa)} · </span>}{formatPeriodo(r.periodo_inicio, r.periodo_fim)}
+                    {r.status === "pago" && <span className="ml-2 rounded bg-status-ok/15 px-1.5 py-0.5 text-[11px] font-medium text-status-ok">pago{r.data_pagamento ? ` ${formatData(r.data_pagamento)}` : ""}</span>}</span>
                   <Moeda valor={r.valor_liquido} />
                 </label>
               ))}
