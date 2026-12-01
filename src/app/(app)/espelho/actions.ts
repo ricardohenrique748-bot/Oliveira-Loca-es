@@ -94,8 +94,16 @@ const valoresSchema = z.object({
   valor_mensal: z.number().min(0, "Valor mensal não pode ser negativo").max(999_999_999).nullable(),
   horas_franquia: z.number().gt(0, "Horas do mês devem ser maiores que zero").max(9999).nullable(),
   /** itens do fechamento: valores em reais e dias (todos opcionais, nunca negativos) */
-  fechamento: z.record(z.string(), z.union([z.boolean(), z.number().min(0, "Valores do fechamento não podem ser negativos").max(999_999_999).nullable()]))
-    .default({}).transform((f) => normalizarFechamento(f)),
+  fechamento: z.record(z.string(), z.union([
+    z.boolean(),
+    z.number().min(0, "Valores do fechamento não podem ser negativos").max(999_999_999).nullable(),
+    z.enum(["mensal", "diaria"]),
+    // avarias cobradas do cliente: descrição + valor
+    z.array(z.object({
+      descricao: z.string().trim().min(1, "Descreva cada avaria").max(200, "Avaria: descrição com no máximo 200 caracteres"),
+      valor: z.number().gt(0, "Informe o valor de cada avaria").max(999_999_999),
+    })).max(30, "No máximo 30 avarias"),
+  ])).default({}).transform((f) => normalizarFechamento(f)),
 });
 
 /** Grava as linhas (só os dias preenchidos), a observação geral e o valor mensal / horas do mês. */

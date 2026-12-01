@@ -226,8 +226,27 @@ function arredonda2(v: number): number {
   return Math.round((v + Number.EPSILON * Math.sign(v)) * 100) / 100;
 }
 
+/** Avaria cobrada do cliente no fechamento (soma no total). */
+export interface AvariaEspelho { descricao: string; valor: number }
+
+/**
+ * Como o espelho é cobrado:
+ *  - mensal (padrão): valor mensal cobre as horas do mês; o que passar é hora excedente;
+ *  - diaria: valor da diária × dias trabalhados. Nesse modo a coluna valor_mensal guarda o valor DA DIÁRIA
+ *    e horas_franquia as horas de um dia (só para mostrar o valor hora).
+ */
+export type ModoEspelho = "mensal" | "diaria";
+
+/** Horas de um dia na cobrança por diária, quando não informado. */
+export const HORAS_DIARIA_PADRAO = 10;
+export const MAX_AVARIAS = 30;
+
 /** Itens digitados no fechamento do espelho (como na planilha do cliente). */
 export interface FechamentoEspelho {
+  /** cobrança por mês (padrão) ou por diária */
+  modo?: ModoEspelho;
+  /** avarias cobradas do cliente (acréscimos) */
+  avarias?: AvariaEspelho[];
   /** descontos */
   combustivel?: number | null;
   lavagem?: number | null;
@@ -260,6 +279,9 @@ export const DESCONTOS_FECHAMENTO = [
 ] as const;
 
 export interface ResultadoFechamento extends ValoresEspelho {
+  modo: ModoEspelho;
+  /** soma das avarias cobradas */
+  totalAvarias: number;
   diasBase: number;
   diasReparo: number;
   diasTrabalhados: number;
@@ -285,14 +307,47 @@ export function normalizarFechamento(v: unknown): FechamentoEspelho {
   const out: FechamentoEspelho = {};
   for (const k of chaves) if (typeof o[k] === "number") out[k] = o[k] as number;
   if (o.por_hora === true) out.por_hora = true;
+  if (o.modo === "diaria") out.modo = "diaria";
+  if (Array.isArray(o.avarias)) {
+    const avs = (o.avarias as unknown[]).flatMap((a): AvariaEspelho[] => {
+      const x = (a && typeof a === "object" ? a : {}) as Record<string, unknown>;
+      const descricao = typeof x.descricao === "string" ? x.descricao.slice(0, 200) : "";
+      const valor = typeof x.valor === "number" && Number.isFinite(x.valor) ? x.valor : 0;
+      return descricao.trim() || valor ? [{ descricao, valor }] : [];
+    }).slice(0, MAX_AVARIAS);
+    if (avs.length) out.avarias = avs;
+  }
   return out;
+}
+
+/** Soma das avarias (as sem valor não contam). */
+export function totalAvarias(f: FechamentoEspelho): number {
+  return arredonda2((f.avarias ?? []).reduce((s, a) => s + Math.max(0, num(a.valor)), 0));
 }
 
 /**
  * Fechamento como na planilha: dias trabalhados (valor mensal menos os dias em reparo, base 30 dias),
  * mais horas excedentes, mobilização e desmobilização = total bruto; menos os descontos = total líquido.
  */
-export function calcularFechamento(totalHorasEspelho: number, valorMensal: number | null, horasFranquia: number | null, f: FechamentoEspelho): ResultadoFechamento | null {
+export function calcularFechamento(totalHorasEspelho: number, valorMensal: number | null, horasFranquia: number | null, f: FechamentoEspelho,
+  /** dias com horas lançadas: na diária, são as diárias cobradas quando os dias não forem digitados */
+  diasLancados = 0): ResultadoFechamento | null {
+  const avarias = totalAvarias(f);
+  const totalDescontos = arredonda2(DESCONTOS_FECHAMENTO.reduce((s, [k]) => s + num(f[k]), 0));
+  if (f.modo === "diaria") {
+    // valorMensal = valor da diária; horasFranquia = horas de um dia
+    if (!valorMensal) return null;
+    const horasDia = horasFranquia && horasFranquia > 0 ? horasFranquia : HORAS_DIARIA_PADRAO;
+    const diasTrabalhados = arredonda2(typeof f.dias_trabalhados === "number" ? Math.max(0, f.dias_trabalhados) : diasLancados);
+    const valorDiasTrabalhados = arredonda2(diasTrabalhados * valorMensal);
+    const totalBruto = arredonda2(valorDiasTrabalhados + num(f.mobilizacao) + num(f.desmobilizacao) + avarias);
+    return {
+      modo: "diaria", totalAvarias: avarias,
+      valorHora: arredonda2(valorMensal / horasDia), horasExcedentes: 0, valorExcedente: 0, total: valorDiasTrabalhados,
+      diasBase: 0, diasReparo: 0, diasTrabalhados, valorDiasReparo: 0, valorDiasTrabalhados, porHora: false, horasDia,
+      diasDigitados: typeof f.dias_trabalhados === "number", totalDescontos, totalBruto, totalLiquido: arredonda2(totalBruto - totalDescontos),
+    };
+  }
   const base = calcularValoresEspelho(totalHorasEspelho, valorMensal, horasFranquia);
   if (!base || !valorMensal) return null;
   const diasBase = num(f.dias_base) || 30;
@@ -311,10 +366,9 @@ export function calcularFechamento(totalHorasEspelho: number, valorMensal: numbe
     ? arredonda2(horasComoNaPlanilha(totalHorasEspelho) * base.valorHora)
     : diasDigitados ? arredonda2(diasTrabalhados * horasDia * base.valorHora)
       : arredonda2(valorMensal - valorDiasReparo);
-  const totalDescontos = arredonda2(DESCONTOS_FECHAMENTO.reduce((s, [k]) => s + num(f[k]), 0));
-  const totalBruto = arredonda2(valorDiasTrabalhados + base.valorExcedente + num(f.mobilizacao) + num(f.desmobilizacao));
+  const totalBruto = arredonda2(valorDiasTrabalhados + base.valorExcedente + num(f.mobilizacao) + num(f.desmobilizacao) + avarias);
   return {
-    ...base, diasBase, diasReparo, diasTrabalhados, valorDiasReparo, valorDiasTrabalhados, porHora, horasDia, diasDigitados,
+    ...base, modo: "mensal", totalAvarias: avarias, diasBase, diasReparo, diasTrabalhados, valorDiasReparo, valorDiasTrabalhados, porHora, horasDia, diasDigitados,
     totalDescontos, totalBruto, totalLiquido: arredonda2(totalBruto - totalDescontos),
   };
 }

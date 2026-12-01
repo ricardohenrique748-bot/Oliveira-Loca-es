@@ -177,3 +177,38 @@ describe("fechamento como na planilha", () => {
     expect(normalizarFechamento(null)).toEqual({});
   });
 });
+
+describe("fechamento por diária e avarias", () => {
+  it("diária: valor da diária × dias com horas lançadas", () => {
+    const r = calcularFechamento(80, 1700, 10, { modo: "diaria" }, 8)!;
+    expect(r.modo).toBe("diaria");
+    expect(r.diasTrabalhados).toBe(8);
+    expect(r.valorDiasTrabalhados).toBe(13600);
+    expect(r.valorHora).toBe(170);
+    expect(r.valorExcedente).toBe(0);
+    expect(r.totalBruto).toBe(13600);
+  });
+
+  it("diária: dias digitados valem mais que os lançados", () => {
+    const r = calcularFechamento(80, 1700, 10, { modo: "diaria", dias_trabalhados: 5 }, 8)!;
+    expect(r.valorDiasTrabalhados).toBe(8500);
+    expect(r.diasDigitados).toBe(true);
+  });
+
+  it("avarias somam no bruto (mensal e diária) e os descontos saem do líquido", () => {
+    const avarias = [{ descricao: "Para-brisa", valor: 1200 }, { descricao: "Retrovisor", valor: 350.5 }];
+    const d = calcularFechamento(80, 1700, 10, { modo: "diaria", avarias, combustivel: 100 }, 2)!;
+    expect(d.totalAvarias).toBe(1550.5);
+    expect(d.totalBruto).toBe(3400 + 1550.5);
+    expect(d.totalLiquido).toBe(3400 + 1550.5 - 100);
+    const m = calcularFechamento(220, 80000, 220, { avarias })!;
+    expect(m.modo).toBe("mensal");
+    expect(m.totalBruto).toBe(81550.5);
+  });
+
+  it("lê modo e avarias do banco, ignorando lixo", () => {
+    expect(normalizarFechamento({ modo: "diaria", avarias: [{ descricao: "Pneu", valor: 300 }, { descricao: "", valor: 0 }, "x"] }))
+      .toEqual({ modo: "diaria", avarias: [{ descricao: "Pneu", valor: 300 }] });
+    expect(normalizarFechamento({ modo: "semanal" })).toEqual({});
+  });
+});
