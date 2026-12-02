@@ -23,13 +23,12 @@ export interface ItemHoje {
 
 /** Carrega KPIs, painel "Hoje" e séries dos gráficos do dashboard. */
 export async function carregarDashboard(sb: SupabaseServer, f: FiltrosDashboard) {
-  const cfg = await getConfig();
+  // em paralelo com as consultas: a config só é usada depois (prazos dos alertas)
+  const cfgP = getConfig();
   const ini = `${f.mes}-01`;
   const fim = fimDoMes(ini);
   const iniAnt = `${addCompetencia(f.mes, -1)}-01`;
   const ini12 = `${addCompetencia(f.mes, -11)}-01`;
-  const em5 = addDias(f.hoje, Number(cfg.alerta_dias_fatura) || 5);
-  const em7 = addDias(f.hoje, Number(cfg.alerta_dias_pagar) || 7);
 
   const emp = <T extends { eq: (c: string, v: string) => T }>(q: T, col = "empresa_id") => (f.empresaId ? q.eq(col, f.empresaId) : q);
   const med = <T extends { eq: (c: string, v: string) => T; ilike: (c: string, v: string) => T }>(q: T) => {
@@ -67,6 +66,9 @@ export async function carregarDashboard(sb: SupabaseServer, f: FiltrosDashboard)
       return q;
     })() : vazio,
   ]);
+  const cfg = await cfgP;
+  const em5 = addDias(f.hoje, Number(cfg.alerta_dias_fatura) || 5);
+  const em7 = addDias(f.hoje, Number(cfg.alerta_dias_pagar) || 7);
 
   // ----- KPIs -----
   const doMes = (d: string | null, i: string, fm: string) => !!d && d >= i && d <= fm;
