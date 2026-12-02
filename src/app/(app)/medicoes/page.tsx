@@ -65,7 +65,7 @@ export default function MedicoesPage() {
     if (s.empresaId) qv = qv.eq("empresa_id", s.empresaId);
     const [{ data: linhas, count, error: erroLinhas }, { data: clientes }, { data: contratos }, { data: placas }, { data: todosVeiculos }, { data: comContrato }] = await Promise.all([
       (historico ? q.order("periodo_inicio", { ascending: false }).order("placa") : q.order("empresa_apelido").order("cliente_fantasia").order("placa").order("periodo_inicio")).range(p.de, p.ate),
-      supabase.from("clientes").select("id, razao_social, nome_fantasia").eq("ativo", true).order("nome_fantasia"),
+      supabase.from("clientes").select("id, razao_social, nome_fantasia, cnpj").eq("ativo", true).order("nome_fantasia"),
       qc,
       qp,
       qv,
@@ -89,7 +89,7 @@ export default function MedicoesPage() {
       tamanho: p.tamanho,
       competencia: comp,
       competenciaPadrao: padrao,
-      clientes: (clientes ?? []).map((c) => ({ value: c.id, label: c.nome_fantasia ?? c.razao_social })),
+      clientes: (clientes ?? []).map((c) => ({ value: c.id, label: c.nome_fantasia ?? c.razao_social, cnpj: c.cnpj })),
       contratos: (contratos ?? []).map((c) => ({
         value: c.id,
         label: `${formatPlaca(c.veiculos?.placa ?? "")} · ${c.clientes?.nome_fantasia ?? c.clientes?.razao_social ?? ""}${c.numero ? ` · ${c.numero}` : ""}`,

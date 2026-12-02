@@ -29,7 +29,7 @@ import {
   cancelarMedicoes, dadosLembrete, excluirCanceladas, faturarMedicoes, gerarMedicoes, historicoMedicao, previaMedicoes, salvarAnexosFatura, salvarMedicoes, voltarParaAFaturar,
   type EventoHistorico, type LinhaLembrete, type LinhaPrevia,
 } from "./actions";
-import { DialogoLancarMedicao } from "./lancar";
+import { DialogoLancarMedicao, type OpcaoCliente } from "./lancar";
 import { DialogoTentativasNFSe } from "./tentativas-nfse";
 
 export type LinhaMedicao = {
@@ -74,7 +74,7 @@ const COLUNAS_LEMBRETE: ColunaExport<LinhaLembrete>[] = [
 
 export function MedicoesCliente({ linhas, total, pagina, tamanho, competencia, competenciaPadrao, clientes, contratos, placas, veiculos, sublocados, empresas, empresaPadrao, baseDias, podeEditar }: {
   linhas: LinhaMedicao[]; total: number; pagina: number; tamanho: number; competencia: string; competenciaPadrao: string;
-  clientes: Opcao[]; contratos: Opcao[]; placas: Opcao[]; veiculos: Opcao[]; sublocados: string[]; empresas: Opcao[]; empresaPadrao: string | null; baseDias: number; podeEditar: boolean;
+  clientes: OpcaoCliente[]; contratos: Opcao[]; placas: Opcao[]; veiculos: Opcao[]; sublocados: string[]; empresas: Opcao[]; empresaPadrao: string | null; baseDias: number; podeEditar: boolean;
 }) {
   const router = useRouter();
   const url = useUrlParams();

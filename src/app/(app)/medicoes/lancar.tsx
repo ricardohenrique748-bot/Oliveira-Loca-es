@@ -12,7 +12,9 @@ import { Moeda } from "@/components/app/comuns";
 import { CampoAnexo } from "@/components/app/anexo";
 import { InputMoeda, InputNumero } from "@/components/app/campos";
 import { baseCobranca, cobrancaAvulsa, descricaoKm, diffDias, hojeSP, calcularDiasCorridos, calcularDiasPeriodoLivre, calcularValorMedicao, periodoMensalDesde, somar } from "@/lib/calculos";
-import { formatPeriodo, formatPlaca } from "@/lib/format";
+import { formatPeriodo, formatPlaca, maskCpfCnpj } from "@/lib/format";
+
+export type OpcaoCliente = Opcao & { cnpj?: string | null };
 import { FORMAS_FATURA, UNIDADES_AVULSA, type FormaFatura, type UnidadeAvulsa } from "@/lib/schemas/operacao";
 import { clienteSchema } from "@/lib/schemas/cadastros";
 import { FormularioDialog } from "@/components/app/formulario";
@@ -53,7 +55,7 @@ export function DialogoLancarMedicao({ aberto, onOpenChange, contratos, contrato
   contratos?: Opcao[];
   contratoId?: string;
   /** clientes e empresas da fatura avulsa (sem eles, só com contrato) */
-  clientes?: Opcao[];
+  clientes?: OpcaoCliente[];
   /** placas (opcional na avulsa) */
   veiculos?: Opcao[];
   /** ids das placas sublocadas (o item delas pode ter repasse ao locador) */
@@ -71,10 +73,11 @@ export function DialogoLancarMedicao({ aberto, onOpenChange, contratos, contrato
   const [itens, setItens] = React.useState<ItemTela[]>(() => [itemNovo()]);
   // "+ Novo cliente": cadastra sem sair do lançamento; o novo entra na lista e já fica escolhido
   const [novoCliente, setNovoCliente] = React.useState(false);
-  const [clientesNovos, setClientesNovos] = React.useState<Opcao[]>([]);
+  const [clientesNovos, setClientesNovos] = React.useState<OpcaoCliente[]>([]);
   const opcoesCliente = React.useMemo(
     () => [...(clientes ?? []), ...clientesNovos.filter((n) => !clientes?.some((c) => c.value === n.value))].sort((a, b) => a.label.localeCompare(b.label, "pt-BR")),
     [clientes, clientesNovos]);
+  const cnpjCliente = opcoesCliente.find((c) => c.value === cliente)?.cnpj;
   const [vencimento, setVencimento] = React.useState("");
   const [contrato, setContrato] = React.useState<string | null>(contratoId ?? null);
   const [info, setInfo] = React.useState<ContratoLancamento | null>(null);
@@ -215,7 +218,7 @@ export function DialogoLancarMedicao({ aberto, onOpenChange, contratos, contrato
                 </div>
               )}
               <div className="col-span-2 space-y-1.5 sm:col-span-1">
-                <Label htmlFor="avulsa-cliente">Cliente</Label>
+                <Label htmlFor="avulsa-cliente">Cliente{cnpjCliente && <span className="num ml-2 font-normal text-muted-foreground">{maskCpfCnpj(cnpjCliente)}</span>}</Label>
                 <SelectBusca id="avulsa-cliente" busca="Buscar cliente…" value={cliente} onChange={setCliente} opcoes={opcoesCliente} placeholder="Selecione o cliente…"
                   novo={{ rotulo: "Novo cliente", onNovo: () => setNovoCliente(true) }} />
               </div>
@@ -412,7 +415,7 @@ export function DialogoLancarMedicao({ aberto, onOpenChange, contratos, contrato
         onSalvar={async (v) => {
           const r = await salvarCliente(null, v);
           if (r.ok) {
-            setClientesNovos((l) => [...l, { value: r.dados.id, label: v.nome_fantasia || v.razao_social }]);
+            setClientesNovos((l) => [...l, { value: r.dados.id, label: v.nome_fantasia || v.razao_social, cnpj: v.cnpj }]);
             setCliente(r.dados.id);
           }
           return r;
