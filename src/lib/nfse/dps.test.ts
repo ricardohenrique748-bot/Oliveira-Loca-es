@@ -37,6 +37,11 @@ describe("NFS-e — montarDPS", () => {
     expect(xml).toContain("<cLocEmi>3549805</cLocEmi>");
   });
 
+  it("E0015: competência futura é limitada à data de emissão", () => {
+    const x = montarDPS({ ...base, servico: { ...base.servico, inicio: "2026-11-01" } });
+    expect(x).toContain("<dCompet>2026-10-23</dCompet>");
+  });
+
   it("prestador do Simples Nacional (ME/EPP), sem IM (E0120: Rio Preto sem dados complementares no CNC)", () => {
     expect(xml).toContain("<prest><CNPJ>44889430000181</CNPJ><regTrib>");
     expect(montarDPS({ ...base, ambiente: 1 })).toContain("<prest><CNPJ>44889430000181</CNPJ><regTrib>");

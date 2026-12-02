@@ -70,13 +70,16 @@ export function montarDPS(d: DadosDPS): string {
   const pAliq = d.prestador.regime === "normal" || retido ? `<pAliq>${dec2(aliquota)}</pAliq>` : "";
   // ME/EPP não pode usar indTotTrib (E0712): informa o percentual de tributos do Simples; MEI não pode pTotTribSN (E0710)
   if (op === 3 && d.prestador.aliquotaSimples == null) throw new Error("Informe os tributos do Simples na nota (%) em Cadastros → Empresas");
+  // E0015: dCompet não pode ser posterior à dhEmi (fatura com início futuro) → limita à data de emissão em Brasília
+  const hojeEmissao = dataHoraBrasilia(d.emissao).slice(0, 10);
+  const dCompet = d.servico.inicio > hojeEmissao ? hojeEmissao : d.servico.inicio;
   const totTrib = op === 3 ? `<pTotTribSN>${dec2(d.prestador.aliquotaSimples!)}</pTotTribSN>` : "<indTotTrib>0</indTotTrib>";
 
   return (
     `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">` +
     `<infDPS Id="${idDPS(d.prestador.codigoIbge, d.prestador.cnpj, d.serie, d.numero)}">` +
     `<tpAmb>${d.ambiente}</tpAmb><dhEmi>${dataHoraBrasilia(d.emissao)}</dhEmi><verAplic>OliveiraLoc-1.0</verAplic>` +
-    `<serie>${d.serie}</serie><nDPS>${d.numero}</nDPS><dCompet>${d.servico.inicio}</dCompet>` +
+    `<serie>${d.serie}</serie><nDPS>${d.numero}</nDPS><dCompet>${dCompet}</dCompet>` +
     // finNFSe (0 = regular): exigido pelo XSD da homologação de 20/10/2026; o de produção (09/02/2026) ainda não tem o campo
     `<tpEmit>1</tpEmit>${d.ambiente === 2 ? "<finNFSe>0</finNFSe>" : ""}<cLocEmi>${d.prestador.codigoIbge}</cLocEmi>` +
     // sem IM: Rio Preto não tem informações complementares no CNC NFS-e e a Sefin rejeita a IM (E0120, homologação e produção)
