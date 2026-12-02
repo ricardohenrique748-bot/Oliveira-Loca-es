@@ -5,42 +5,42 @@ import { INICIO, MODO_COMERCIAL } from "@/lib/plataforma";
 
 // Auth & Setup
 import LoginPage from "@/app/(auth)/login/page";
-import ConfigurarPage from "@/app/configurar/page";
-import OfflinePage from "@/app/offline/page";
+const ConfigurarPage = React.lazy(() => import("@/app/configurar/page"));
+const OfflinePage = React.lazy(() => import("@/app/offline/page"));
 
 // App routes
-import DashboardPage from "@/app/(app)/dashboard/page";
-import VeiculosPage from "@/app/(app)/cadastros/veiculos/page";
-import VeiculoDetalhePage from "@/app/(app)/cadastros/veiculos/[id]/page";
-import ClientesPage from "@/app/(app)/cadastros/clientes/page";
-import ClienteDetalhePage from "@/app/(app)/cadastros/clientes/[id]/page";
-import LocadoresPage from "@/app/(app)/cadastros/locadores/page";
-import FornecedoresPage from "@/app/(app)/cadastros/fornecedores/page";
-import ContasBancariasPage from "@/app/(app)/cadastros/contas-bancarias/page";
-import CategoriasPage from "@/app/(app)/cadastros/categorias/page";
-import EmpresasPage from "@/app/(app)/cadastros/empresas/page";
-import PropostasPage from "@/app/(app)/comercial/propostas/page";
-import ContratosPage from "@/app/(app)/contratos/page";
-import ContratoDetalhePage from "@/app/(app)/contratos/[id]/page";
-import MedicoesPage from "@/app/(app)/medicoes/page";
-import ReceberPage from "@/app/(app)/receber/page";
-import RepassesPage from "@/app/(app)/repasses/page";
-import PagarPage from "@/app/(app)/pagar/page";
-import EspelhoPage from "@/app/(app)/espelho/page";
-import EspelhoDetalhePage from "@/app/(app)/espelho/[id]/page";
-import AprovacaoEspelhoPage from "@/app/aprovacao/espelho/page";
-import ManutencaoPage from "@/app/(app)/manutencao/page";
-import OrdensPage from "@/app/(app)/manutencao/ordens/page";
-import OrdemDetalhePage from "@/app/(app)/manutencao/ordens/[id]/page";
-import PlanosPage from "@/app/(app)/manutencao/planos/page";
-import LeiturasPage from "@/app/(app)/manutencao/leituras/page";
-import DocumentosPage from "@/app/(app)/manutencao/documentos/page";
-import MultasPage from "@/app/(app)/manutencao/multas/page";
-import LicenciamentoPage from "@/app/(app)/manutencao/licenciamento/page";
-import PneusPage from "@/app/(app)/manutencao/pneus/page";
-import RelatoriosPage from "@/app/(app)/relatorios/page";
-import ConfiguracoesPage from "@/app/(app)/configuracoes/page";
-import ImportacaoPage from "@/app/(app)/configuracoes/importacao/page";
+const DashboardPage = React.lazy(() => import("@/app/(app)/dashboard/page"));
+const VeiculosPage = React.lazy(() => import("@/app/(app)/cadastros/veiculos/page"));
+const VeiculoDetalhePage = React.lazy(() => import("@/app/(app)/cadastros/veiculos/[id]/page"));
+const ClientesPage = React.lazy(() => import("@/app/(app)/cadastros/clientes/page"));
+const ClienteDetalhePage = React.lazy(() => import("@/app/(app)/cadastros/clientes/[id]/page"));
+const LocadoresPage = React.lazy(() => import("@/app/(app)/cadastros/locadores/page"));
+const FornecedoresPage = React.lazy(() => import("@/app/(app)/cadastros/fornecedores/page"));
+const ContasBancariasPage = React.lazy(() => import("@/app/(app)/cadastros/contas-bancarias/page"));
+const CategoriasPage = React.lazy(() => import("@/app/(app)/cadastros/categorias/page"));
+const EmpresasPage = React.lazy(() => import("@/app/(app)/cadastros/empresas/page"));
+const PropostasPage = React.lazy(() => import("@/app/(app)/comercial/propostas/page"));
+const ContratosPage = React.lazy(() => import("@/app/(app)/contratos/page"));
+const ContratoDetalhePage = React.lazy(() => import("@/app/(app)/contratos/[id]/page"));
+const MedicoesPage = React.lazy(() => import("@/app/(app)/medicoes/page"));
+const ReceberPage = React.lazy(() => import("@/app/(app)/receber/page"));
+const RepassesPage = React.lazy(() => import("@/app/(app)/repasses/page"));
+const PagarPage = React.lazy(() => import("@/app/(app)/pagar/page"));
+const EspelhoPage = React.lazy(() => import("@/app/(app)/espelho/page"));
+const EspelhoDetalhePage = React.lazy(() => import("@/app/(app)/espelho/[id]/page"));
+const AprovacaoEspelhoPage = React.lazy(() => import("@/app/aprovacao/espelho/page"));
+const ManutencaoPage = React.lazy(() => import("@/app/(app)/manutencao/page"));
+const OrdensPage = React.lazy(() => import("@/app/(app)/manutencao/ordens/page"));
+const OrdemDetalhePage = React.lazy(() => import("@/app/(app)/manutencao/ordens/[id]/page"));
+const PlanosPage = React.lazy(() => import("@/app/(app)/manutencao/planos/page"));
+const LeiturasPage = React.lazy(() => import("@/app/(app)/manutencao/leituras/page"));
+const DocumentosPage = React.lazy(() => import("@/app/(app)/manutencao/documentos/page"));
+const MultasPage = React.lazy(() => import("@/app/(app)/manutencao/multas/page"));
+const LicenciamentoPage = React.lazy(() => import("@/app/(app)/manutencao/licenciamento/page"));
+const PneusPage = React.lazy(() => import("@/app/(app)/manutencao/pneus/page"));
+const RelatoriosPage = React.lazy(() => import("@/app/(app)/relatorios/page"));
+const ConfiguracoesPage = React.lazy(() => import("@/app/(app)/configuracoes/page"));
+const ImportacaoPage = React.lazy(() => import("@/app/(app)/configuracoes/importacao/page"));
 
 /** app Android do comercial: login, propostas, clientes e consulta da frota (e o contrato gerado da proposta) */
 function AppComercial() {

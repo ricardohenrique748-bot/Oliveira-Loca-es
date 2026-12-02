@@ -13,18 +13,24 @@ export function useAsyncPage<T>(
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<Error | null>(null);
   const ativoRef = useRef(true);
+  const temDados = useRef(false);
+  // só a última busca vale: filtro digitado rápido não deixa resposta antiga sobrescrever a nova
+  const ultimaRef = useRef(0);
 
   const executar = useCallback(async (mostrarLoading = false) => {
-    if (mostrarLoading) setLoading(true);
+    const minha = ++ultimaRef.current;
+    // já tem dados (troca de filtro/página): mantém a tela e troca quando chegar, sem piscar o "carregando"
+    if (mostrarLoading && !temDados.current) setLoading(true);
     setErro(null);
     try {
       const res = await loader();
-      if (ativoRef.current) {
+      if (ativoRef.current && minha === ultimaRef.current) {
+        temDados.current = true;
         setData(res);
         setLoading(false);
       }
     } catch (e) {
-      if (ativoRef.current) {
+      if (ativoRef.current && minha === ultimaRef.current) {
         console.error("[useAsyncPage]", e);
         setErro(e instanceof Error ? e : new Error(String(e)));
         setLoading(false);

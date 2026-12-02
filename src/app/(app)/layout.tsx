@@ -4,6 +4,7 @@ import { useAuth } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/client";
 import { hojeSP } from "@/lib/format";
 import { Header, type AlertaHeader } from "@/components/layout/header";
+import { CarregandoPagina } from "@/components/app/carregando";
 
 export default function AppLayout({ children }: { children?: React.ReactNode }) {
   const { sessao, loading } = useAuth();
@@ -72,7 +73,7 @@ export default function AppLayout({ children }: { children?: React.ReactNode }) 
           alertas={alertas}
         />
         <main id="conteudo" className="mx-auto w-full max-w-[1480px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
-          {children || <Outlet />}
+          {children || <React.Suspense fallback={<CarregandoPagina />}><Outlet /></React.Suspense>}
         </main>
       </div>
     </div>

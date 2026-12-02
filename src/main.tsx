@@ -33,7 +33,7 @@ ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
     <Router>
       <Providers>
-        <App />
+        <React.Suspense fallback={null}><App /></React.Suspense>
         {MODO_DEMO && <AvisoDemo />}
       </Providers>
     </Router>
