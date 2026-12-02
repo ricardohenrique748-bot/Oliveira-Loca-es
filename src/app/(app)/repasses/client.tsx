@@ -159,7 +159,7 @@ export function RepassesCliente({ repasses, abatimentos, locadores, placas, desc
     const fim = rs.reduce((m, r) => (r.periodo_fim > m ? r.periodo_fim : m), rs[0].periodo_fim);
     await exportarPDF(`extrato_${loc.nome}`, `Extrato do locador — ${loc.nome}`, [
       { titulo: "Placa", valor: (l) => (l.tipo === "secao" || l.tipo === "secaoAcr" || l.tipo === "secaoPend" ? "" : formatPlaca(l.placa ?? l.r.placa)) },
-      { titulo: "Cliente / descrição", valor: (l) => (l.tipo === "repasse" ? `${l.r.cliente_nome} · ${l.r.empresa_apelido}` : l.tipo === "secao" ? (rs.length > 1 ? "DESPESAS DESCONTADAS (todas as faturas)" : "DESPESAS DESCONTADAS") : l.tipo === "secaoAcr" ? "ACRÉSCIMOS" : l.tipo === "secaoPend" ? "FICAM PARA O PRÓXIMO REPASSE (não couberam neste)" : l.tipo === "acr" ? `(+) ${l.a!.descricao}` : `(-) ${l.a!.descricao}`) },
+      { titulo: "Cliente / descrição", valor: (l) => (l.tipo === "repasse" ? `${l.r.cliente_nome} · ${l.r.empresa_apelido}` : l.tipo === "secao" ? (rs.length > 1 ? "DESPESAS DESCONTADAS (todas as faturas)" : "DESPESAS DESCONTADAS") : l.tipo === "secaoAcr" ? "ACRÉSCIMOS" : l.tipo === "secaoPend" ? "FICAM PARA O PRÓXIMO REPASSE (não descontadas neste)" : l.tipo === "acr" ? `(+) ${l.a!.descricao}` : `(-) ${l.a!.descricao}`) },
       { titulo: "Período / data", valor: (l) => (l.tipo === "repasse" ? formatPeriodo(l.r.periodo_inicio, l.r.periodo_fim) : l.tipo === "abat" || l.tipo === "pend" ? formatData(l.a!.vencimento) : "") },
       { titulo: "Dias", valor: (l) => (l.tipo === "repasse" ? l.r.dias_placa ?? l.r.dias : null), tipo: "numero" },
       // repasse do período = bruto (+ acréscimos do recibo): é o que o locador tem a receber antes das despesas
@@ -179,21 +179,21 @@ export function RepassesCliente({ repasses, abatimentos, locadores, placas, desc
         ...(totalAcr > 0 ? [["Acréscimos", formatBRL(totalAcr)] as [string, string]] : []),
         ["Abatimentos", formatBRL(somar(rs.map((r) => r.valor_abatimentos)))],
         ["Total líquido", formatBRL(somar(rs.map((r) => r.valor_liquido)))],
-        ...(ficaParaDepois > 0 ? [["Fica para o próximo repasse", `${formatBRL(ficaParaDepois)} (despesas que não couberam neste repasse)`] as [string, string]] : []),
+        ...(ficaParaDepois > 0 ? [["Fica para o próximo repasse", `${formatBRL(ficaParaDepois)} (despesas não descontadas neste repasse)`] as [string, string]] : []),
         ...(somar(rs.map((r) => r.valor_liquido)) < 0 ? [["Saldo do locador", `${loc.nome} deve ${formatBRL(-somar(rs.map((r) => r.valor_liquido)))} (despesas maiores que o repasse)`] as [string, string]] : []),
       ],
       totais: ["Total", "", "", "", somar(rs.map((r) => r.valor_bruto)) + totalAcr, somar(rs.map((r) => r.valor_abatimentos)),
         ...(pendentes.length ? [ficaParaDepois] : []), somar(rs.map((r) => r.valor_liquido)), ""],
       rodape: ["Valores proporcionais aos dias medidos (base 30). Abatimentos referentes a despesas do veículo marcadas “descontar do locador”.",
-        ...(ficaParaDepois > 0 ? ["O desconto em cada fatura vai até o valor dela (o líquido não fica negativo); o que não coube é descontado no próximo repasse da placa."] : [])],
+        ...(ficaParaDepois > 0 ? ["As despesas listadas em “Próximo repasse” não foram descontadas desta vez e serão descontadas no próximo repasse da placa."] : [])],
     });
   };
 
   const r2 = (v: number) => Math.round(v * 100) / 100;
   /**
    * Extrato só da fatura escolhida no bloco da placa, com as despesas marcadas, como ficará ao pagar:
-   * igual ao banco, o desconto vai por vencimento até o valor do repasse (o líquido não fica negativo);
-   * o que não couber e as despesas desmarcadas saem como "ficam para o próximo repasse".
+   * igual ao banco, as despesas marcadas saem inteiras (o líquido pode ficar negativo);
+   * as desmarcadas saem como "ficam para o próximo repasse".
    */
   const extratoSelecao = (f: Repasse, ids: string[]) => {
     const daFatura = abatDe(f.id).filter((a) => !a.conta_pagar_id); // descontos da fatura/recibo saem primeiro
@@ -203,7 +203,8 @@ export function RepassesCliente({ repasses, abatimentos, locadores, placas, desc
     const pend: DespesaADescontar[] = [];
     for (const d of despesasDaPlaca(f.veiculo_id)) {
       const valor = r2(somar(Object.values(d.porRepasse)) + d.pendente);
-      const usar = ids.includes(d.id) ? Math.max(0, Math.min(valor, disponivel)) : 0;
+      // marcadas saem inteiras (o líquido pode ficar negativo)
+      const usar = ids.includes(d.id) ? valor : 0;
       if (usar > 0) {
         sim.push({ id: `sim-${d.id}`, repasse_id: f.id, conta_pagar_id: d.id, ordem_servico_id: null, descricao: d.descricao, valor: usar, vencimento: d.vencimento, os_numero: null });
         disponivel = r2(disponivel - usar);
@@ -218,7 +219,7 @@ export function RepassesCliente({ repasses, abatimentos, locadores, placas, desc
   return (
     <div className="space-y-4">
       <Cabecalho titulo="Repasses a locadores"
-        descricao="Repasse = (mensal ÷ 30) × dias − despesas “descontar do locador”. Líquido nunca fica negativo: o saldo passa para o próximo repasse."
+        descricao="Repasse = (mensal ÷ 30) × dias − despesas “descontar do locador”. Despesas marcadas saem inteiras do repasse (se passarem do valor, o locador fica devendo); as não marcadas esperam o próximo."
         acoes={podeEditar && <Button onClick={() => setLancando(true)}><Plus /> Lançar pagamento</Button>} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -580,19 +581,18 @@ function DialogoPagar({ repasse: inicial, selecaoInicial, locador: l, onOpenChan
   }, [atuais]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mudou = sel.size !== atuais.size || [...sel].some((id) => !atuais.has(id));
-  // prévia: bruto (+ acréscimos) − descontos da fatura/recibo − despesas marcadas; nunca negativo
+  // prévia: bruto (+ acréscimos) − descontos da fatura/recibo − despesas marcadas (saem inteiras: pode ficar negativo)
   const base = r ? r.valor_liquido + r.valor_abatimentos : 0;
   const outros = r ? info?.outrosDescontos[r.id] ?? 0 : 0;
   const marcado = somar((info?.despesas ?? []).filter((d) => sel.has(d.id)).map((d) => d.saldo));
   const disponivel = Math.max(0, Math.round((base - outros) * 100) / 100);
-  const descontoDespesas = Math.min(marcado, disponivel);
+  const descontoDespesas = marcado;
   const liquido = Math.round((disponivel - descontoDespesas) * 100) / 100;
-  const sobra = Math.round((marcado - descontoDespesas) * 100) / 100;
   const periodoDe = (id: string) => { const x = info?.repasses.find((y) => y.id === id); return x ? `${diaMes(x.periodo_inicio)} a ${diaMes(x.periodo_fim)}` : "outro repasse"; };
 
-  /** grava a escolha de descontos; devolve false se falhou */
-  const gravarDescontos = async () => {
-    if (!r || !mudou) return true;
+  /** grava a escolha de descontos; devolve false se falhou (ao pagar grava sempre: as marcadas saem inteiras) */
+  const gravarDescontos = async (sempre = false) => {
+    if (!r || (!mudou && !(sempre && sel.size))) return true;
     const res = await definirDescontosRepasse(r.id, [...sel]);
     if (!res.ok) { toast.error(res.erro); return false; }
     await carregar(r.id);
@@ -609,7 +609,7 @@ function DialogoPagar({ repasse: inicial, selecaoInicial, locador: l, onOpenChan
   const pagar = async () => {
     if (!r) return;
     setSalvando("pagar");
-    if (!(await gravarDescontos())) return setSalvando(null);
+    if (!(await gravarDescontos(true))) return setSalvando(null);
     const res = await pagarRepasse({ repasse_id: r.id, data, comprovante_url: comprovante, confirmar_adiantado: confirmo });
     setSalvando(null);
     if (res.ok) {
@@ -693,7 +693,7 @@ function DialogoPagar({ repasse: inicial, selecaoInicial, locador: l, onOpenChan
               <div><p className="text-xs text-muted-foreground">Bruto{outros > 0 ? " − desc. fatura/recibo" : ""}</p><Moeda valor={disponivel} /></div>
               <div><p className="text-xs text-muted-foreground">Despesas marcadas</p><Moeda valor={-descontoDespesas} /></div>
               <div><p className="text-xs text-muted-foreground">Líquido a pagar</p><Moeda valor={liquido} className="font-bold" /></div>
-              {sobra > 0 && <p className="col-span-3 text-xs text-status-alerta">As despesas marcadas passam do valor do repasse: {formatBRL(sobra)} fica para o próximo repasse da placa.</p>}
+              {liquido < 0 && <p className="col-span-3 text-xs text-status-alerta">As despesas marcadas passam do valor do repasse: são descontadas todas neste repasse e o locador fica devendo {formatBRL(-liquido)}.</p>}
               {mudou && <p className="col-span-3 text-xs text-muted-foreground">A escolha das despesas é gravada ao pagar (ou em “Salvar descontos”).</p>}
             </div>
 

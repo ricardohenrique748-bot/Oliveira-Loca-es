@@ -692,6 +692,32 @@ describe("repasse: escolher os descontos do mês", () => {
     await expect(comoUsuario(db, U.faturamento, () => q("select public.fn_escolher_desconto_repasse($1, $2, true)", [rp.id, contas[2]]))).rejects.toThrow();
     await db.query("delete from public.contas_pagar where id = any($1::uuid[])", [contas]);
   });
+
+  it("despesa marcada maior que o repasse sai inteira (líquido negativo); pela regra padrão vai só até o valor", async () => {
+    const [rp] = await q<{ id: string; veiculo_id: string; empresa_id: string; limite: string; b: string }>(
+      `select r.id, r.veiculo_id, r.empresa_id, coalesce(r.data_prevista, m.periodo_fim)::text as limite, r.valor_bruto::text b
+         from public.repasses r join public.medicoes m on m.id = r.medicao_id
+        where r.status in ('previsto','liberado') and r.valor_bruto > 0
+        order by r.created_at limit 1`);
+    const bruto = Number(rp.b);
+    const valor = bruto + 6000;
+    const [c] = await q<{ id: string }>(
+      `insert into public.contas_pagar (empresa_id, descricao, tipo, veiculo_id, vencimento, valor, descontar_locador)
+       values ($1, 'MOTOR', 'veiculo', $2, $3::date, $4, true) returning id`, [rp.empresa_id, rp.veiculo_id, rp.limite, valor]);
+    const ler = async () => (await q<{ a: string; l: string }>("select valor_abatimentos::text a, valor_liquido::text l from public.repasses where id = $1", [rp.id]))[0];
+
+    // regra padrão (vence até o repasse, sem escolha): só até o valor do repasse
+    expect(Number((await ler()).l)).toBeGreaterThanOrEqual(0);
+
+    // marcada neste repasse: sai inteira e o locador fica devendo
+    await comoUsuario(db, U.financeiro, () => q("select public.fn_definir_descontos_repasse($1, $2::uuid[])", [rp.id, [c.id]]));
+    const [ab] = await q<{ v: string }>("select valor::text v from public.repasse_abatimentos where repasse_id = $1 and conta_pagar_id = $2", [rp.id, c.id]);
+    expect(Number(ab.v)).toBeCloseTo(valor, 2);
+    const r = await ler();
+    expect(Number(r.l)).toBeLessThan(0);
+    expect(Number(r.l)).toBeCloseTo(bruto - Number(r.a), 2);
+    await db.query("delete from public.contas_pagar where id = $1", [c.id]);
+  });
 });
 
 describe("repasse: descontos da fatura saem do dono", () => {

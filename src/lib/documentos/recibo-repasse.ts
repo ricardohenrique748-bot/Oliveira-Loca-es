@@ -89,7 +89,11 @@ export function montarReciboRepasse(d: DadosReciboRepasse): Documento {
   const pix = l.chave_pix ? `${l.tipo_chave_pix ? `${ROTULOS.tipoChavePix[l.tipo_chave_pix]}: ` : ""}${l.chave_pix}${l.nome_titular_pix ? ` (${l.nome_titular_pix})` : ""}` : "";
 
   const deQuem = (e: EmpresaDoc) => `${e.razao_social}${e.cnpj ? `, CNPJ ${e.cnpj},` : ""}`;
-  const recebi = variasEmpresas
+  // despesas maiores que o repasse: o locador não recebe nada e fica devendo a diferença
+  const devendo = liquido < 0;
+  const recebi = devendo
+    ? `Declaro que as despesas descontadas acima superam o valor do repasse e que fico devendo a ${deQuem(d.empresa)} a importância de ${formatBRL(-liquido)} (${valorPorExtenso(-liquido)}), `
+    : variasEmpresas
     ? `Recebi ${lista(pagadoras.map((x) => `de ${deQuem(x.e)} a importância de ${formatBRL(x.valor)} (${valorPorExtenso(x.valor)})`))}, totalizando ${formatBRL(liquido)} (${valorPorExtenso(liquido)}), `
     : `Recebi de ${deQuem(d.empresa)} a importância de ${formatBRL(liquido)} (${valorPorExtenso(liquido)}), `;
   const veiculos = placas.length > 1 ? `dos veículos placas ${lista(placas)}` : `do veículo placa ${placa}`;
@@ -106,7 +110,7 @@ export function montarReciboRepasse(d: DadosReciboRepasse): Documento {
       total: ["Saldo a descontar nos próximos repasses", "", "", `- ${formatBRL(totalPendente)}`] },
   ] : [];
   const ciencia = pendentes.length
-    ? ` Estou ciente de que as despesas que não couberam neste repasse, no total de ${formatBRL(totalPendente)} (${valorPorExtenso(totalPendente)}), serão descontadas nos próximos repasses.`
+    ? ` Estou ciente de que as despesas não descontadas neste repasse, no total de ${formatBRL(totalPendente)} (${valorPorExtenso(totalPendente)}), serão descontadas nos próximos repasses.`
     : "";
 
   const blocos: Bloco[] = [
@@ -117,10 +121,10 @@ export function montarReciboRepasse(d: DadosReciboRepasse): Documento {
     { t: "campos", colunas: 2, pares: pagadoras.flatMap((x) => [["Razão social", x.e.razao_social], ["CNPJ", x.e.cnpj ?? ""]] as [string, string][]) },
     { t: "secao", texto: "Discriminação" },
     { t: "tabela", cabecalho: ["Descrição", "Período", "Dias", "Valor"], linhas, direita: [2, 3], larguras: [0, 40, 16, 30],
-      total: [temAbatimento || temAcrescimo ? "Total líquido do repasse" : "Total do repasse", "", "", formatBRL(liquido)] },
+      total: [devendo ? "Saldo devedor do locador" : temAbatimento || temAcrescimo ? "Total líquido do repasse" : "Total do repasse", "", "", devendo ? `- ${formatBRL(-liquido)}` : formatBRL(liquido)] },
     ...blocosPendentes,
     { t: "espaco", mm: 4 },
-    { t: "paragrafo", texto: `${recebi}referente ao repasse da locação ${veiculos} no período de ${formatData(ini)} a ${formatData(fim)}${ressalva}, dando plena quitação ${variasEmpresas ? "destes valores" : "deste valor"}.${ciencia}` },
+    { t: "paragrafo", texto: `${recebi}referente ao repasse da locação ${veiculos} no período de ${formatData(ini)} a ${formatData(fim)}${ressalva}, ${devendo ? "sem valor a receber neste repasse" : `dando plena quitação ${variasEmpresas ? "destes valores" : "deste valor"}`}.${ciencia}` },
     { t: "espaco", mm: 2 },
     { t: "paragrafo", alinhar: "direita", texto: `${d.empresa.cidade ? `${d.empresa.cidade}${d.empresa.uf ? `/${d.empresa.uf}` : ""}, ` : ""}${formatData(d.data)}` },
     { t: "espaco", mm: 10 },

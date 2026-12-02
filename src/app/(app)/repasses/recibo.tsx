@@ -108,10 +108,11 @@ export function DialogoReciboRepasse({ repasse, doParceiro, podeEditar, onOpenCh
   const marcar = (id: string, sim: boolean) => setMarcados((m) => { const n = new Set(m); if (sim) n.add(id); else n.delete(id); return n; });
 
   // o líquido da lista já tem os ajustes salvos: troca pelos da tela
-  // (o banco não deixa o líquido ficar negativo: as despesas só consomem o que há; então aqui também não)
+  // (descontos digitados no recibo só consomem o que há; o negativo vem só das despesas marcadas, que saem inteiras)
   const doClicado = repasse && marcados.has(repasse.id) ? efeito(ajustes) - naLista : 0;
   const estimadoClicado = repasse && marcados.has(repasse.id) ? somar([repasse.valor_liquido, doClicado]) : 0;
-  const total = somar([...escolhidos.filter((r) => r.id !== repasse?.id).map((r) => r.valor_liquido), Math.max(0, estimadoClicado)]);
+  const pisoClicado = repasse ? Math.min(0, repasse.valor_liquido) : 0;
+  const total = somar([...escolhidos.filter((r) => r.id !== repasse?.id).map((r) => r.valor_liquido), Math.max(pisoClicado, estimadoClicado)]);
   const incompleto = ajustesIncompletos(ajustes);
   const mudou = JSON.stringify(ajustes) !== JSON.stringify(salvos);
   const somaDescontos = (a: Record<Tipo, ItemRecibo[]>) => somar(a.descontos.map((x) => x.valor));
@@ -187,7 +188,7 @@ export function DialogoReciboRepasse({ repasse, doParceiro, podeEditar, onOpenCh
               De onde vem: repasse do período {formatBRL(somar(escolhidos.map((x) => x.valor_bruto ?? 0)))}
               {efeito(salvos) > 0 && marcados.has(repasse?.id ?? "") && <> + acréscimos {formatBRL(somar(salvos.acrescimos.map((a) => a.valor)))}</>}
               {" "}− descontos e despesas da placa já descontados {formatBRL(somar(escolhidos.map((x) => x.valor_abatimentos ?? 0)))}.
-              {" "}As despesas vêm do bloco “Despesas da placa” (o líquido não fica negativo).
+              {" "}As despesas vêm do bloco “Despesas da placa” (as marcadas saem inteiras; se passarem do repasse, o locador fica devendo).
             </p>
           )}
           {descontoPassa && <p className="text-sm text-destructive">Os descontos passam do valor do repasse.</p>}
