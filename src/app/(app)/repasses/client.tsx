@@ -52,9 +52,9 @@ const diaMes = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const SITUACAO_CLIENTE: Record<string, string> = { a_faturar: "a faturar", faturado: "aguard. cliente", recebido_parcial: "receb. parcial", recebido: "cliente pagou", cancelado: "cancelado" };
 const STATUS_MEDICAO: Record<string, string> = { a_faturar: "A faturar", faturado: "Faturado (aguardando cliente)", recebido_parcial: "Recebido parcial", recebido: "Cliente pagou", cancelado: "Cancelado" };
 
-export function RepassesCliente({ repasses, abatimentos, locadores, placas, descontosPendentes = [], acrescimos = [], podeEditar, podeEditarFatura = false, baseDias = 30 }: {
+export function RepassesCliente({ repasses, abatimentos, locadores, placas, clientes = [], descontosPendentes = [], acrescimos = [], podeEditar, podeEditarFatura = false, baseDias = 30 }: {
   /** acréscimos gravados no recibo de cada repasse (saem no extrato) */ acrescimos?: { repasse_id: string; descricao: string; valor: number }[];
-  repasses: Repasse[]; abatimentos: Abatimento[]; locadores: Locador[]; placas: string[]; descontosPendentes?: DescontoPendente[]; podeEditar: boolean; podeEditarFatura?: boolean; baseDias?: number;
+  repasses: Repasse[]; abatimentos: Abatimento[]; locadores: Locador[]; placas: string[]; clientes?: string[]; descontosPendentes?: DescontoPendente[]; podeEditar: boolean; podeEditarFatura?: boolean; baseDias?: number;
 }) {
   const [abrindoFatura, setAbrindoFatura] = React.useState<string | null>(null);
   const [fatura, setFatura] = React.useState<LinhaMedicao | null>(null);
@@ -234,6 +234,7 @@ export function RepassesCliente({ repasses, abatimentos, locadores, placas, desc
         <FiltroSelectUrl param="status" rotulo="Situação" vazio="Pendentes" opcoes={[{ value: "liberado", label: "Liberados" }, { value: "previsto", label: "Previstos" }, { value: "pago", label: "Pagos" }, { value: "todos", label: "Todos" }]} />
         <FiltroDataUrl param="comp" rotulo="Competência" tipo="month" />
         <FiltroSelectUrl param="locador" rotulo="Parceiro" opcoes={locadores.map((l) => ({ value: l.id, label: l.nome }))} />
+        <FiltroSelectUrl param="cliente" rotulo="Cliente" opcoes={clientes.map((c) => ({ value: c, label: c }))} />
       </BarraFiltros>
 
       {repasses.length === 0 && !aguardando.length && <Vazio icone={Wallet} titulo="Nenhum repasse" descricao="Repasses são criados automaticamente nas medições de veículos sublocados." />}
@@ -245,7 +246,7 @@ export function RepassesCliente({ repasses, abatimentos, locadores, placas, desc
             {/* 8 colunas: período+NF e contrato+responsável juntos, para caber na tela sem cortar */}
             <Table className="tabela-cartoes text-sm [&_td]:px-2.5 [&_th]:px-2.5 [&_td:first-child]:pl-4 [&_th:first-child]:pl-4">
               <TableHeader><TableRow className="hover:bg-transparent">
-                <TableHead>Parceiro</TableHead><TableHead>Contrato</TableHead><TableHead>Placa</TableHead>
+                <TableHead>Parceiro</TableHead><TableHead>Cliente</TableHead><TableHead>Placa</TableHead>
                 <TableHead>Período / NF</TableHead>
                 <TableHead className="text-right">Valor</TableHead><TableHead className="text-right">Repasse</TableHead>
                 <TableHead>Status</TableHead>
@@ -262,7 +263,7 @@ export function RepassesCliente({ repasses, abatimentos, locadores, placas, desc
                     <React.Fragment key={r.id}>
                       <TableRow className={cn(r.adiantado && "bg-red-50 dark:bg-red-950/40", r.status === "liberado" && "bg-green-50/60 dark:bg-green-950/20")}>
                         <TableCell data-rotulo="Parceiro" className="font-medium">{r.locador_nome}</TableCell>
-                        <TableCell data-rotulo="Contrato" className="max-w-52">
+                        <TableCell data-rotulo="Cliente" className="max-w-52">
                           <p>{r.cliente_nome}</p>{r.obra_nome && <p className="text-xs text-muted-foreground">{r.obra_nome}</p>}
                           {r.responsavel_nome && <p className="truncate text-xs text-muted-foreground" title={[r.responsavel_nome, r.responsavel_whatsapp ? maskTelefone(r.responsavel_whatsapp) : r.responsavel_email].filter(Boolean).join(" · ")}>
                             Resp.: {r.responsavel_nome}{r.responsavel_whatsapp && ` · ${maskTelefone(r.responsavel_whatsapp)}`}</p>}

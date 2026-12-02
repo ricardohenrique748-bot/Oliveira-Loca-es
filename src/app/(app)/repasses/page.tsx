@@ -28,6 +28,7 @@ export default function RepassesPage() {
     else if (status !== "todos") q = q.eq("status", status as "pago");
     if (p.get("comp")) q = q.eq("competencia", `${p.get("comp")}-01`);
     if (p.get("locador")) q = q.eq("locador_id", p.get("locador")!);
+    if (p.get("cliente")) q = q.eq("cliente_nome", p.get("cliente")!);
     if (p.get("placa")) q = q.eq("placa", p.get("placa")!);
     // sem limite de 1000: busca página a página
     const repasses = (await buscarTudo(q.order("locador_nome").order("periodo_inicio").order("id"))) as Repasse[];
@@ -39,13 +40,14 @@ export default function RepassesPage() {
     if (p.get("placa")) qd = qd.eq("placa", p.get("placa")!);
 
     const ids = repasses.map((r) => r.id);
-    const [abat, { data: locadores }, { data: placas }, descontos, { data: veicLocador }] = await Promise.all([
+    const [abat, { data: locadores }, { data: placas }, { data: clientes }, descontos, { data: veicLocador }] = await Promise.all([
       ids.length
         ? buscarTudo(supabase.from("repasse_abatimentos").select("id, repasse_id, conta_pagar_id, ordem_servico_id, descricao, valor, contas_pagar(vencimento), ordens_servico(numero)").in("repasse_id", ids).order("id"))
         : Promise.resolve([]),
       supabase.from("locadores").select("id, nome, cpf_cnpj, telefone, chave_pix, tipo_chave_pix, banco, nome_titular_pix").order("nome"),
       // lista do filtro: só sublocados (os que têm repasse)
       supabase.from("veiculos").select("placa").eq("proprietario", "locador").order("placa"),
+      supabase.from("clientes").select("razao_social, nome_fantasia").order("nome_fantasia"),
       buscarTudo(qd.order("vencimento").order("id")),
       supabase.from("veiculos").select("id, locador_id").eq("proprietario", "locador"),
     ]);
@@ -54,6 +56,7 @@ export default function RepassesPage() {
       ? await supabase.from("repasse_ajustes" as never).select("repasse_id, descricao, valor, tipo").in("repasse_id", ids).eq("tipo", "acrescimo")
       : { data: [] };
     const locadorDoVeiculo = new Map((veicLocador ?? []).map((v) => [v.id, v.locador_id]));
+    const veiculosDosRepasses = new Set(repasses.map((r) => r.veiculo_id));
 
     return {
       repasses,
@@ -69,9 +72,13 @@ export default function RepassesPage() {
       })) as Abatimento[],
       locadores: (locadores ?? []) as Locador[],
       placas: (placas ?? []).map((v) => v.placa),
+      clientes: [...new Set((clientes ?? []).map((c) => c.nome_fantasia ?? c.razao_social).filter((n): n is string => Boolean(n)))]
+        .sort((a, b) => a.localeCompare(b, "pt-BR")),
       descontosPendentes: (descontos ?? [])
         .map((d) => ({ ...d, saldo: Math.round(((d.valor_locador ?? d.valor ?? 0) - (d.valor_abatido ?? 0)) * 100) / 100, locador_id: locadorDoVeiculo.get(d.veiculo_id ?? "") ?? null }))
-        .filter((d) => d.saldo > 0 && (!p.get("locador") || d.locador_id === p.get("locador"))) as DescontoPendente[],
+        .filter((d) => d.saldo > 0
+          && (!p.get("locador") || d.locador_id === p.get("locador"))
+          && (!p.get("cliente") || (!!d.veiculo_id && veiculosDosRepasses.has(d.veiculo_id)))) as DescontoPendente[],
       acrescimos: ((ajustes ?? []) as unknown as { repasse_id: string; descricao: string; valor: number }[]).map((a) => ({ ...a, valor: Number(a.valor) })),
       podeEditar: podeEscrever(s, "repasses"),
       // a janela da fatura (Ver fatura) edita só para quem pode mexer no Faturamento
