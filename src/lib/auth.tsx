@@ -27,11 +27,20 @@ export interface Sessao {
 export const COOKIE_EMPRESA = "ol_empresa";
 
 let cachedSessao: Sessao | null = null;
+let buscando: Promise<Sessao | null> | null = null;
 
-export async function getSessao(forceRefresh = false): Promise<Sessao | null> {
-  if (cachedSessao && !forceRefresh) return cachedSessao;
+export function getSessao(forceRefresh = false): Promise<Sessao | null> {
+  if (cachedSessao && !forceRefresh) return Promise.resolve(cachedSessao);
+  // layout e tela pedem a sessão juntos ao abrir: uma busca só
+  if (!buscando) buscando = buscarSessao().finally(() => { buscando = null; });
+  return buscando;
+}
+
+async function buscarSessao(): Promise<Sessao | null> {
   const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  // sessão local (sem ida ao servidor de auth a cada refresh); o banco valida o token via RLS
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session?.user;
   if (!user) {
     cachedSessao = null;
     return null;
@@ -126,9 +135,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     carregar();
     const supabase = createClient();
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event) => {
-      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED") {
-        await carregar(true);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      // SIGNED_IN também chega ao abrir e a cada volta para a aba: só recarrega se o usuário mudou.
+      // TOKEN_REFRESHED não muda perfil nem empresas. setTimeout: chamar o supabase dentro do callback trava o auth.
+      if ((event === "SIGNED_IN" && session?.user.id !== cachedSessao?.userId) || event === "USER_UPDATED") {
+        setTimeout(() => carregar(true), 0);
       } else if (event === "SIGNED_OUT") {
         cachedSessao = null;
         setSessao(null);
