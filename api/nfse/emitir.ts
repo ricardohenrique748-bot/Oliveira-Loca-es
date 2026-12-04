@@ -175,7 +175,9 @@ export default async function handler(req: Req, res: Res) {
     if (errNum || !numero) throw new Error(errNum?.message ?? "Não foi possível reservar o número da nota");
 
     const xml = montarDPS({
-      ambiente: ambiente === "producao" ? 1 : 2, serie: 1, numero, emissao: new Date(),
+      ambiente: ambiente === "producao" ? 1 : 2, serie: 1, numero,
+      // E0008: dhEmi não pode passar do relógio da Sefin; folga de 2 min cobre a diferença entre os relógios
+      emissao: new Date(Date.now() - 2 * 60_000),
       prestador: { cnpj: e.cnpj, codigoIbge: e.codigo_ibge, regime: e.regime_tributario,
         codigoServico: maoDeObra ? fiscalMO!.nfse_codigo_servico_mao_obra! : e.nfse_codigo_servico, aliquotaIss: Number(e.nfse_aliquota_iss ?? 0),
         // tributos do Simples da nota de mão de obra incluem o ISS; vazio = usa o da locação
