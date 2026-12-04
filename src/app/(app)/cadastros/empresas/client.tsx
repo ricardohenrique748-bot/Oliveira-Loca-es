@@ -12,6 +12,7 @@ type Linha = {
   endereco: string | null; cidade: string | null; uf: string | null; contato_nome: string | null; telefone: string | null; email: string | null;
   inscricao_municipal: string | null; regime_tributario: string | null; codigo_ibge: string | null;
   nfse_codigo_servico: string | null; nfse_aliquota_iss: number | null; nfse_aliquota_simples: number | null; nfse_texto_complementar: string | null;
+  dados_bancarios_fatura: string | null;
   nfse_codigo_servico_mao_obra: string | null; nfse_aliquota_iss_mao_obra: number | null; nfse_aliquota_simples_mao_obra: number | null;
 };
 
@@ -33,6 +34,7 @@ const campos: Campo<EmpresaForm>[] = [
   { nome: "contato_nome", rotulo: "Contato comercial", col: 2, ajuda: "Rodapé da proposta" },
   { nome: "telefone", rotulo: "Telefone", tipo: "telefone", col: 2 },
   { nome: "email", rotulo: "E-mail", tipo: "email", col: 2 },
+  { nome: "dados_bancarios_fatura", rotulo: "Dados bancários na fatura", tipo: "textarea", col: 6, placeholder: "PIX: 00.000.000/0001-00    Banco · Agência 0000 · C/C 00000-0", ajuda: "Sai na seção \"Dados bancários\" das faturas desta empresa. Vazio = a fatura sai sem a seção" },
   // nota fiscal de serviço (NFS-e padrão nacional)
   { nome: "inscricao_municipal", rotulo: "Inscrição municipal", col: 2 },
   { nome: "regime_tributario", rotulo: "Regime tributário", tipo: "select", vazio: "—", col: 2, opcoes: [
@@ -54,10 +56,10 @@ export function EmpresasCliente({ linhas, podeEditar }: { linhas: Linha[]; podeE
       titulo="Empresas" descricao="Empresas emissoras de medições, contas e OS." entidade="empresa"
       linhas={linhas} colunas={colunas} campos={campos} schema={empresaSchema} busca={false}
       novo={{ apelido: "", razao_social: "", cnpj: null, ativo: true, endereco: null, cidade: null, uf: null, contato_nome: null, telefone: null, email: null,
-        inscricao_municipal: null, regime_tributario: null, codigo_ibge: null, nfse_codigo_servico: null, nfse_aliquota_iss: null, nfse_aliquota_simples: null, nfse_texto_complementar: null,
+        inscricao_municipal: null, regime_tributario: null, codigo_ibge: null, nfse_codigo_servico: null, nfse_aliquota_iss: null, nfse_aliquota_simples: null, nfse_texto_complementar: null, dados_bancarios_fatura: null,
         nfse_codigo_servico_mao_obra: null, nfse_aliquota_iss_mao_obra: 5, nfse_aliquota_simples_mao_obra: null }}
       paraForm={(r) => ({ apelido: r.apelido, razao_social: r.razao_social, cnpj: r.cnpj, ativo: r.ativo, endereco: r.endereco, cidade: r.cidade, uf: r.uf, contato_nome: r.contato_nome, telefone: r.telefone, email: r.email,
-        inscricao_municipal: r.inscricao_municipal, regime_tributario: r.regime_tributario as EmpresaForm["regime_tributario"], codigo_ibge: r.codigo_ibge, nfse_codigo_servico: r.nfse_codigo_servico, nfse_aliquota_iss: r.nfse_aliquota_iss, nfse_aliquota_simples: r.nfse_aliquota_simples, nfse_texto_complementar: r.nfse_texto_complementar,
+        inscricao_municipal: r.inscricao_municipal, regime_tributario: r.regime_tributario as EmpresaForm["regime_tributario"], codigo_ibge: r.codigo_ibge, nfse_codigo_servico: r.nfse_codigo_servico, nfse_aliquota_iss: r.nfse_aliquota_iss, nfse_aliquota_simples: r.nfse_aliquota_simples, nfse_texto_complementar: r.nfse_texto_complementar, dados_bancarios_fatura: r.dados_bancarios_fatura ?? null,
         nfse_codigo_servico_mao_obra: r.nfse_codigo_servico_mao_obra ?? null, nfse_aliquota_iss_mao_obra: r.nfse_aliquota_iss_mao_obra ?? 5, nfse_aliquota_simples_mao_obra: r.nfse_aliquota_simples_mao_obra ?? null })}
       salvar={salvarEmpresa} excluir={excluirEmpresa} podeEditar={podeEditar}
       exportar={{ nome: "empresas", colunas: [

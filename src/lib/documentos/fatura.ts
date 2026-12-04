@@ -35,9 +35,6 @@ function enderecoComCep(c: DadosFatura["cliente"]): string {
   return [enderecoCompleto(c), cep.length === 8 ? `CEP ${cep.slice(0, 5)}-${cep.slice(5)}` : ""].filter(Boolean).join(" · ");
 }
 
-// conta de recebimento impressa em toda fatura
-const DADOS_BANCARIOS = "PIX: 32.511.022/0001-02    Banco Bradesco · Agência 0023-0 · C/C 0390538-1";
-
 /** "Locação de munck placa CVP-0414" */
 export function descricaoPadrao(d: Pick<DadosFatura, "veiculo_tipo" | "placa" | "descricao"> & { tipo_cobranca?: DadosFatura["tipo_cobranca"] }): string {
   if (d.tipo_cobranca === "avulsa" || !d.placa) return `${d.descricao || "Serviço"}${d.placa ? ` – placa ${formatPlaca(d.placa)}` : ""}`;
@@ -94,8 +91,10 @@ export function montarFatura(d: DadosFatura): Documento {
       direita: [2, 3, 4], larguras: [0, 40, 22, 28, 28], total: ["Total da fatura", "", "", "", formatBRL(d.valor_final)] },
     { t: "espaco", mm: 2 },
     ...(d.observacoes ? [{ t: "paragrafo", rotulo: "Observações:", texto: d.observacoes } as Bloco] : []),
-    { t: "secao", texto: "Dados bancários" },
-    { t: "paragrafo", texto: DADOS_BANCARIOS },
+    // conta de quem fatura (cada empresa tem a sua)
+    ...(d.empresa.dados_bancarios_fatura
+      ? [{ t: "secao", texto: "Dados bancários" } as Bloco, { t: "paragrafo", texto: d.empresa.dados_bancarios_fatura } as Bloco]
+      : []),
     { t: "espaco", mm: 6 },
     { t: "assinaturas", partes: [
       { titulo: d.empresa.razao_social, linhas: d.empresa.cnpj ? [`CNPJ ${cnpj(d.empresa.cnpj)}`] : [] },

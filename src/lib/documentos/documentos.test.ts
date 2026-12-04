@@ -242,6 +242,20 @@ describe("fatura — emitente e cliente completos", () => {
     expect(t).toContain("00.779.059/0005-53");
     expect(t).toContain("Av. Wilson Rosado, 1 · Bairro do Planalto — Mossoró/RN · CEP 59633-629");
   });
+
+  it("dados bancários são os da empresa que fatura; sem cadastro, a seção não sai", () => {
+    const base = {
+      contrato_numero: "OL-008/26", tipo_cobranca: "mensal" as const, base_dias: 30, periodo_inicio: "2026-10-01", periodo_fim: "2026-10-31", dias: 31,
+      valor_mensal: 8000, valor_base: 8000, acrescimos: 0, descontos: 0, valor_final: 8000, numero_nf: null, data_emissao: null, data_vencimento: null,
+      forma_pagamento: "pix" as const, acrescimos_itens: [], descontos_itens: [], observacoes: null, placa: "KAQ0H45", veiculo_tipo: "caminhao" as const, obra: null,
+      cliente: { razao_social: "CLIENTE", nome_fantasia: null, cnpj: null, endereco: null, cidade: null, uf: null, email: null },
+    };
+    const empresa = { razao_social: "OLIVEIRA & OLIVEIRA RIO PRETO LTDA", cnpj: "44889430000181", endereco: null, cidade: null, uf: null, contato_nome: null, telefone: null, email: null };
+    const oliveira = texto(montarFatura({ ...base, empresa: { ...empresa, dados_bancarios_fatura: "PIX: 44.889.430/0001-81    Banco Sicredi · Agência 3003 · C/C 00043433-7" } }));
+    expect(oliveira).toContain("Banco Sicredi · Agência 3003 · C/C 00043433-7");
+    expect(oliveira).not.toContain("Bradesco");
+    expect(texto(montarFatura({ ...base, empresa }))).not.toContain("Dados bancários");
+  });
 });
 
 describe("contrato — pagamento por dia fixo", () => {

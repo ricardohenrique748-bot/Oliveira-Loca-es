@@ -14,6 +14,8 @@ import type { Bloco, Documento } from "./pdf";
 export interface EmpresaDoc {
   razao_social: string; cnpj: string | null; endereco: string | null; cidade: string | null; uf: string | null;
   contato_nome: string | null; telefone: string | null; email: string | null;
+  /** conta de recebimento impressa na fatura (Cadastros → Empresas) */
+  dados_bancarios_fatura?: string | null;
 }
 export interface ClienteDoc {
   razao_social: string; nome_fantasia: string | null; cnpj: string | null; endereco: string | null; cidade: string | null; uf: string | null; email: string | null;

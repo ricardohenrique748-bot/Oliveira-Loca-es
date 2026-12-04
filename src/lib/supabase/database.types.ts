@@ -882,6 +882,7 @@ export type Database = {
           nfse_codigo_servico: string | null
           nfse_proximo_dps: number
           nfse_texto_complementar: string | null
+          dados_bancarios_fatura: string | null
           razao_social: string
           regime_tributario: string | null
           telefone: string | null
@@ -909,6 +910,7 @@ export type Database = {
           nfse_codigo_servico?: string | null
           nfse_proximo_dps?: number
           nfse_texto_complementar?: string | null
+          dados_bancarios_fatura?: string | null
           razao_social: string
           regime_tributario?: string | null
           telefone?: string | null
@@ -936,6 +938,7 @@ export type Database = {
           nfse_codigo_servico?: string | null
           nfse_proximo_dps?: number
           nfse_texto_complementar?: string | null
+          dados_bancarios_fatura?: string | null
           razao_social?: string
           regime_tributario?: string | null
           telefone?: string | null
