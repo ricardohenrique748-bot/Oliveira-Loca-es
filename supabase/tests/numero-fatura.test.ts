@@ -54,6 +54,22 @@ describe("número automático da fatura com contrato", () => {
     expect(await faturaContrato(b)).toBe(String(antesB + 1));
   });
 
+  it("migration 0103 numera as faturas antigas sem número, em sequência", async () => {
+    const c = contratos[0];
+    await db.exec("alter table public.medicoes disable trigger trg_medicoes_numero_automatico");
+    const a = await faturaContrato(c), b = await faturaContrato(c);
+    await db.exec("alter table public.medicoes enable trigger trg_medicoes_numero_automatico");
+    expect([a, b]).toEqual([null, null]);
+    const antes = await ultimo(c.empresa_id);
+    const { readFileSync } = await import("node:fs");
+    await db.exec(readFileSync("supabase/migrations/20261204000103_numero_fatura_antigas.sql", "utf8"));
+    const nums = (await q<{ numero_nf: string }>(
+      "select numero_nf from public.medicoes where contrato_id = $1 and periodo_inicio >= '2030-01-01' order by periodo_inicio desc limit 2", [c.id]))
+      .map((r) => r.numero_nf).reverse();
+    expect(nums).toEqual([String(antes + 1), String(antes + 2)]);
+    expect(await ultimo(c.empresa_id)).toBe(antes + 2);
+  });
+
   it("fatura avulsa (sem contrato) continua sem número automático", async () => {
     const c = contratos[0];
     const antes = await ultimo(c.empresa_id);
