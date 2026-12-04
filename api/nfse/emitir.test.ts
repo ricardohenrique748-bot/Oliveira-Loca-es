@@ -33,7 +33,7 @@ const FATURA = {
   nfse_chave: null, nfse_ambiente: null,
   empresas: { cnpj: "44889430000181", regime_tributario: "simples_nacional", codigo_ibge: "3549805", nfse_codigo_servico: "16.02.01.000",
     nfse_aliquota_iss: 3, nfse_aliquota_simples: 9.26, nfse_texto_complementar: "Dados Bancários: PIX" },
-  contratos: { numero: "OL-002/26", clientes: { razao_social: "CLIENTE TESTE LTDA", cnpj: "15370280000105" }, veiculos: { placa: "CVP0414", tipo: "munck" } },
+  contratos: { numero: "OL-002/26", clientes: { razao_social: "CLIENTE TESTE LTDA", cnpj: "15370280000105", endereco: "AV. CRISTOVAO, 460 - ALTO DA ESTRELA", cep: "47500-000" }, veiculos: { placa: "CVP0414", tipo: "munck" } },
 };
 
 /** Supabase falso: guarda o que a função grava */
@@ -186,6 +186,8 @@ describe("emitir — registro das tentativas", () => {
 
 describe("emitir — nota de mão de obra", () => {
   const MO = { nfse_codigo_servico_mao_obra: "17.05.01.000", nfse_aliquota_iss_mao_obra: 5, nfse_aliquota_simples_mao_obra: 13.72 };
+  // ViaCEP simulado: nada sai da máquina
+  beforeEach(() => { vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ ibge: "2923357", bairro: "" }))); });
   const sucesso = () => sefinFalsa({ status: 201, corpo: JSON.stringify({ chaveAcesso: "1".repeat(50), nfseXmlGZipB64: gzipSync("<NFSe><infNFSe><nNFSe>7</nNFSe></infNFSe></NFSe>").toString("base64") }) });
 
   it("usa o código de mão de obra, ISS 5% retido e os tributos do Simples dela; grava o tipo na fatura", async () => {
@@ -197,6 +199,7 @@ describe("emitir — nota de mão de obra", () => {
     expect(xml).toContain("<cTribNac>170501</cTribNac>");
     expect(xml).toContain("<tpRetISSQN>2</tpRetISSQN><pAliq>5.00</pAliq>");
     expect(xml).toContain("<pTotTribSN>13.72</pTotTribSN>");
+    expect(xml).toContain("<end><endNac><cMun>2923357</cMun><CEP>47500000</CEP></endNac><xLgr>AV. CRISTOVAO</xLgr><nro>460</nro><xBairro>ALTO DA ESTRELA</xBairro></end>");
     expect(gravado.medicao).toContainEqual({ nfse_tipo: "mao_de_obra", nfse_iss_retido: true });
   });
 
@@ -205,6 +208,19 @@ describe("emitir — nota de mão de obra", () => {
     const enviado = sucesso();
     await chamar({ tipo: "mao_de_obra", descricao: "x", issRetido: false });
     expect(xmlDoCorpo(enviado.corpo)).toContain("<tpRetISSQN>1</tpRetISSQN></tribMun>");
+  });
+
+  it("cliente sem CEP: pede o endereço e não envia nada", async () => {
+    const cli = FATURA.contratos.clientes, cep = cli.cep;
+    cli.cep = "";
+    try {
+      supabaseFalso(MO);
+      sucesso();
+      const r = await chamar({ tipo: "mao_de_obra", descricao: "x" });
+      expect(r.status).toBe(400);
+      expect(String(r.corpo.erro)).toMatch(/endereço do cliente/);
+      expect(https.request).not.toHaveBeenCalled();
+    } finally { cli.cep = cep; }
   });
 
   it("empresa sem código de mão de obra não envia nada", async () => {

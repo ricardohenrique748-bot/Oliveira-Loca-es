@@ -19,7 +19,8 @@ export interface DadosDPS {
     /** ME/EPP do Simples: percentual de tributos do DAS que sai na nota (pTotTribSN) */
     aliquotaSimples?: number | null;
   };
-  tomador: { documento: string | null; nome: string };
+  /** endereco: exigido pela Sefin quando o ISS é devido no local do tomador (E0234, nota de mão de obra) */
+  tomador: { documento: string | null; nome: string; endereco?: EnderecoTomador | null };
   /** inicio = data em que a prestação começou (dCompet); complemento = texto fixo da empresa (ex.: dados bancários), no fim */
   servico: { descricao: string; inicio: string; complemento?: string | null };
   valor: number;
@@ -28,6 +29,15 @@ export interface DadosDPS {
    * retido = o tomador retém e paga o ISS (tpRetISSQN 2): no Simples é o único jeito de a alíquota sair na nota (E0625).
    */
   iss?: { aliquota: number; retido: boolean } | null;
+}
+
+export interface EnderecoTomador { codigoIbge: string; cep: string; logradouro: string; numero: string; bairro: string }
+
+/** "AVENIDA X, 460 - ALTO DA ESTRELA" → logradouro, número e bairro (como o cadastro do cliente guarda, num campo só) */
+export function separarEndereco(texto: string | null | undefined): { logradouro: string; numero: string; bairro: string } {
+  const [antes, ...resto] = (texto ?? "").split(" - ");
+  const [logradouro, numero] = antes.split(",").map((s) => s.trim());
+  return { logradouro: logradouro ?? "", numero: numero || "S/N", bairro: resto.join(" - ").trim() };
 }
 
 const digitos = (s: string | null | undefined) => (s ?? "").replace(/\D/g, "");
@@ -58,6 +68,12 @@ export function montarDPS(d: DadosDPS): string {
   const doc = digitos(d.tomador.documento);
   if (doc.length !== 11 && doc.length !== 14) throw new Error("Cliente sem CPF ou CNPJ: complete o cadastro antes de emitir a nota");
 
+  const end = d.tomador.endereco;
+  const endXml = end
+    ? `<end><endNac><cMun>${digitos(end.codigoIbge)}</cMun><CEP>${digitos(end.cep)}</CEP></endNac>` +
+      `<xLgr>${esc(end.logradouro.slice(0, 255))}</xLgr><nro>${esc(end.numero.slice(0, 60))}</nro><xBairro>${esc(end.bairro.slice(0, 60))}</xBairro></end>`
+    : "";
+
   const discriminacao = [d.servico.descricao, d.servico.complemento].filter(Boolean).join("\n");
   const op = OP_SIMPLES[d.prestador.regime];
   const regTrib = `<regTrib><opSimpNac>${op}</opSimpNac>${op === 3 ? "<regApTribSN>1</regApTribSN>" : ""}<regEspTrib>0</regEspTrib></regTrib>`;
@@ -84,7 +100,7 @@ export function montarDPS(d: DadosDPS): string {
     `<tpEmit>1</tpEmit>${d.ambiente === 2 ? "<finNFSe>0</finNFSe>" : ""}<cLocEmi>${d.prestador.codigoIbge}</cLocEmi>` +
     // sem IM: Rio Preto não tem informações complementares no CNC NFS-e e a Sefin rejeita a IM (E0120, homologação e produção)
     `<prest><CNPJ>${digitos(d.prestador.cnpj)}</CNPJ>${regTrib}</prest>` +
-    `<toma><${doc.length === 14 ? "CNPJ" : "CPF"}>${doc}</${doc.length === 14 ? "CNPJ" : "CPF"}><xNome>${esc(d.tomador.nome)}</xNome></toma>` +
+    `<toma><${doc.length === 14 ? "CNPJ" : "CPF"}>${doc}</${doc.length === 14 ? "CNPJ" : "CPF"}><xNome>${esc(d.tomador.nome)}</xNome>${endXml}</toma>` +
     `<serv><locPrest><cLocPrestacao>${d.prestador.codigoIbge}</cLocPrestacao></locPrest>` +
     `<cServ><cTribNac>${cTribNac}</cTribNac>${cTribMun}<xDescServ>${esc(discriminacao.slice(0, 2000))}</xDescServ></cServ></serv>` +
     `<valores><vServPrest><vServ>${dec2(d.valor)}</vServ></vServPrest>` +

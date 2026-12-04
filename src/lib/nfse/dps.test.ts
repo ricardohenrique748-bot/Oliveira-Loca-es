@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { idDPS, montarDPS, type DadosDPS } from "./dps";
+import { idDPS, montarDPS, separarEndereco, type DadosDPS } from "./dps";
 
 const base: DadosDPS = {
   ambiente: 2, serie: 1, numero: 1, emissao: new Date("2026-10-23T14:30:00Z"),
@@ -129,5 +129,13 @@ describe("NFS-e — montarDPS", () => {
   it("recusa código de serviço que não tem 6 ou 9 dígitos e tomador sem CPF/CNPJ", () => {
     expect(() => montarDPS({ ...base, prestador: { ...base.prestador, codigoServico: "16.02" } })).toThrow(/6 ou 9 dígitos/);
     expect(() => montarDPS({ ...base, tomador: { documento: null, nome: "Bruno" } })).toThrow(/CPF ou CNPJ/);
+  });
+
+  it("endereço do tomador (mão de obra, E0234) e separação do endereço do cadastro", () => {
+    expect(separarEndereco("AVENIDA CRISTOVAO NOGUEIRA LEITE, 460 - ALTO DA ESTRELA")).toEqual({ logradouro: "AVENIDA CRISTOVAO NOGUEIRA LEITE", numero: "460", bairro: "ALTO DA ESTRELA" });
+    expect(separarEndereco("Rua Sem Numero")).toEqual({ logradouro: "Rua Sem Numero", numero: "S/N", bairro: "" });
+    const xml = montarDPS({ ...base, tomador: { ...base.tomador, endereco: { codigoIbge: "2923357", cep: "47500-000", logradouro: "Av. A & B", numero: "460", bairro: "Centro" } } });
+    expect(xml).toContain("</xNome><end><endNac><cMun>2923357</cMun><CEP>47500000</CEP></endNac><xLgr>Av. A &amp; B</xLgr><nro>460</nro><xBairro>Centro</xBairro></end></toma>");
+    expect(montarDPS(base)).not.toContain("<end>");
   });
 });

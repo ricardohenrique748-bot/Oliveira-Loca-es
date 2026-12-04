@@ -8,7 +8,7 @@
  */
 import { request } from "node:https";
 import { createClient } from "@supabase/supabase-js";
-import { montarDPS } from "../../src/lib/nfse/dps.js";
+import { montarDPS, separarEndereco, type EnderecoTomador } from "../../src/lib/nfse/dps.js";
 import { assinarDPS, lerCertificado } from "../../src/lib/nfse/assinar.js";
 import { corpoEnvio, lerResposta, SEFIN, xmlParaEnvio } from "../../src/lib/nfse/envio.js";
 
@@ -75,9 +75,9 @@ export default async function handler(req: Req, res: Res) {
 
   const { data: m, error } = await sb.from("medicoes")
     .select(`id, empresa_id, status, valor_final, periodo_inicio, periodo_fim, nfse_chave, nfse_ambiente, descricao, itens, cliente_id,
-      clientes(razao_social, cnpj), veiculos(placa),
+      clientes(razao_social, cnpj, endereco, cep), veiculos(placa),
       empresas(cnpj, regime_tributario, codigo_ibge, nfse_codigo_servico, nfse_aliquota_iss, nfse_aliquota_simples, nfse_texto_complementar),
-      contratos(numero, cliente_id, clientes(razao_social, cnpj), veiculos(placa, tipo))`)
+      contratos(numero, cliente_id, clientes(razao_social, cnpj, endereco, cep), veiculos(placa, tipo))`)
     .eq("id", medicaoId).maybeSingle();
   if (error || !m) return res.status(404).json({ erro: "Fatura não encontrada ou sem permissão" });
   if (m.status === "cancelado") return res.status(400).json({ erro: "Fatura cancelada não emite nota" });
@@ -86,7 +86,7 @@ export default async function handler(req: Req, res: Res) {
   const e = m.empresas as unknown as { cnpj: string | null; regime_tributario: "mei" | "simples_nacional" | "normal" | null;
     codigo_ibge: string | null; nfse_codigo_servico: string | null; nfse_aliquota_iss: number | null; nfse_aliquota_simples: number | null;
     nfse_texto_complementar: string | null } | null;
-  const c = m.contratos as unknown as { numero: string | null; cliente_id?: string | null; clientes: { razao_social: string; cnpj: string | null } | null; veiculos: { placa: string; tipo: string } | null } | null;
+  const c = m.contratos as unknown as { numero: string | null; cliente_id?: string | null; clientes: Tomador | null; veiculos: { placa: string; tipo: string } | null } | null;
   if (!e?.cnpj || !e.codigo_ibge || !e.regime_tributario || !e.nfse_codigo_servico)
     return res.status(400).json({ erro: "Complete os dados fiscais da empresa em Cadastros → Empresas" });
   // alíquota do ISS só vai na nota no regime normal; ME/EPP do Simples informa o percentual de tributos do DAS
@@ -95,7 +95,7 @@ export default async function handler(req: Req, res: Res) {
   if (e.regime_tributario === "simples_nacional" && e.nfse_aliquota_simples == null)
     return res.status(400).json({ erro: "Informe os tributos do Simples na nota (%) da empresa em Cadastros → Empresas" });
   // fatura avulsa (sem contrato): cliente na própria fatura, descrição digitada no lançamento
-  const tomadorCliente = c?.clientes ?? (m.clientes as unknown as { razao_social: string; cnpj: string | null } | null);
+  const tomadorCliente = c?.clientes ?? (m.clientes as unknown as Tomador | null);
   if (!tomadorCliente) return res.status(400).json({ erro: "Fatura sem cliente" });
 
   // nota de mão de obra: dados fiscais à parte (consulta separada: sem a migration 0099 a nota de locação segue funcionando)
@@ -169,6 +169,13 @@ export default async function handler(req: Req, res: Res) {
   const comRegistro = (corpo: Record<string, unknown>, tentativa: string | null) =>
     ({ ...corpo, tentativa, ...(tentativa ? {} : { aviso: "A tentativa não pôde ser registrada no histórico" }) });
 
+  // mão de obra: ISS no local do tomador, a Sefin exige o endereço dele (E0234); cidade (IBGE) e bairro vêm do CEP
+  let enderecoTomador: EnderecoTomador | null = null;
+  if (maoDeObra) {
+    enderecoTomador = await buscarEndereco(tomadorCliente);
+    if (!enderecoTomador) return res.status(400).json({ erro: "Nota de mão de obra precisa do endereço do cliente: preencha CEP e endereço (rua, número - bairro) em Cadastros → Clientes" });
+  }
+
   try {
     const { data: numeroReservado, error: errNum } = await sb.rpc("fn_nfse_reservar_dps", { p_empresa: m.empresa_id });
     numero = numeroReservado;
@@ -183,7 +190,7 @@ export default async function handler(req: Req, res: Res) {
         // tributos do Simples da nota de mão de obra incluem o ISS; vazio = usa o da locação
         aliquotaSimples: maoDeObra && fiscalMO?.nfse_aliquota_simples_mao_obra != null ? Number(fiscalMO.nfse_aliquota_simples_mao_obra)
           : e.nfse_aliquota_simples == null ? null : Number(e.nfse_aliquota_simples) },
-      tomador: { documento: tomadorCliente.cnpj, nome: tomadorCliente.razao_social },
+      tomador: { documento: tomadorCliente.cnpj, nome: tomadorCliente.razao_social, endereco: enderecoTomador },
       // vai exatamente o texto da tela (o complemento da empresa já entra na sugestão, editável)
       servico: { descricao: descricaoServico, inicio: m.periodo_inicio, complemento: null },
       valor: Number(m.valor_final),
@@ -209,5 +216,24 @@ export default async function handler(req: Req, res: Res) {
     // só registra se o XML chegou a ser montado e assinado (houve tentativa de envio)
     const tentativa = xmlEnviado && !registrada ? await registrar({ erro: msg }) : null;
     return res.status(500).json(tentativa ? comRegistro({ erro: msg, ambiente }, tentativa) : { erro: msg, ambiente });
+  }
+}
+
+type Tomador = { razao_social: string; cnpj: string | null; endereco?: string | null; cep?: string | null };
+
+/** endereço do tomador para a DPS: código IBGE da cidade pelo CEP (ViaCEP); rua/número/bairro do cadastro, completados pelo CEP */
+async function buscarEndereco(t: Tomador): Promise<EnderecoTomador | null> {
+  const cep = (t.cep ?? "").replace(/\D/g, "");
+  if (cep.length !== 8) return null;
+  try {
+    const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`, { signal: AbortSignal.timeout(8000) });
+    const v = (await r.json()) as { erro?: boolean; ibge?: string; logradouro?: string; bairro?: string };
+    if (!r.ok || v.erro || !v.ibge) return null;
+    const e = separarEndereco(t.endereco);
+    const logradouro = e.logradouro || v.logradouro || "";
+    if (!logradouro) return null;
+    return { codigoIbge: v.ibge, cep, logradouro, numero: e.numero, bairro: e.bairro || v.bairro || "Centro" };
+  } catch {
+    return null;
   }
 }
