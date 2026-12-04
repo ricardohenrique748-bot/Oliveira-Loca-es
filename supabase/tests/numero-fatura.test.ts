@@ -1,5 +1,5 @@
 /**
- * Número automático da fatura com contrato (migration 0101): sequência por empresa, só com contrato,
+ * Número automático da fatura com contrato (migrations 0101/0104, coluna numero_fatura): sequência por empresa, só com contrato,
  * número digitado respeitado. Migrations + seed em PGlite.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -15,10 +15,11 @@ let dia = 0;
 // cada fatura num período próprio (contrato + início é único)
 const faturaContrato = async (c: Contrato, numero: string | null = null) => {
   const ini = `2030-01-${String(++dia).padStart(2, "0")}`;
-  const [r] = await q<{ numero_nf: string | null }>(
-    `insert into public.medicoes (contrato_id, empresa_id, periodo_inicio, periodo_fim, dias, numero_nf)
-     values ($1, $2, $3, $3, 1, $4) returning numero_nf`, [c.id, c.empresa_id, ini, numero]);
-  return r.numero_nf;
+  const [r] = await q<{ numero_fatura: string | null; numero_nf: string | null }>(
+    `insert into public.medicoes (contrato_id, empresa_id, periodo_inicio, periodo_fim, dias, numero_fatura)
+     values ($1, $2, $3, $3, 1, $4) returning numero_fatura, numero_nf`, [c.id, c.empresa_id, ini, numero]);
+  expect(r.numero_nf).toBeNull(); // NF só quando a nota existir
+  return r.numero_fatura;
 };
 const ultimo = async (empresa: string) =>
   Number((await q<{ ultimo: string }>("select ultimo from public.fatura_numeracao where empresa_id = $1", [empresa]))[0].ultimo);
@@ -54,29 +55,13 @@ describe("número automático da fatura com contrato", () => {
     expect(await faturaContrato(b)).toBe(String(antesB + 1));
   });
 
-  it("migration 0103 numera as faturas antigas sem número, em sequência", async () => {
-    const c = contratos[0];
-    await db.exec("alter table public.medicoes disable trigger trg_medicoes_numero_automatico");
-    const a = await faturaContrato(c), b = await faturaContrato(c);
-    await db.exec("alter table public.medicoes enable trigger trg_medicoes_numero_automatico");
-    expect([a, b]).toEqual([null, null]);
-    const antes = await ultimo(c.empresa_id);
-    const { readFileSync } = await import("node:fs");
-    await db.exec(readFileSync("supabase/migrations/20261204000103_numero_fatura_antigas.sql", "utf8"));
-    const nums = (await q<{ numero_nf: string }>(
-      "select numero_nf from public.medicoes where contrato_id = $1 and periodo_inicio >= '2030-01-01' order by periodo_inicio desc limit 2", [c.id]))
-      .map((r) => r.numero_nf).reverse();
-    expect(nums).toEqual([String(antes + 1), String(antes + 2)]);
-    expect(await ultimo(c.empresa_id)).toBe(antes + 2);
-  });
-
   it("fatura avulsa (sem contrato) continua sem número automático", async () => {
     const c = contratos[0];
     const antes = await ultimo(c.empresa_id);
-    const [r] = await q<{ numero_nf: string | null }>(
+    const [r] = await q<{ numero_fatura: string | null }>(
       `insert into public.medicoes (contrato_id, empresa_id, cliente_id, periodo_inicio, periodo_fim, dias)
-       values (null, $1, $2, '2030-02-01', '2030-02-01', 1) returning numero_nf`, [c.empresa_id, c.cliente_id]);
-    expect(r.numero_nf).toBeNull();
+       values (null, $1, $2, '2030-02-01', '2030-02-01', 1) returning numero_fatura`, [c.empresa_id, c.cliente_id]);
+    expect(r.numero_fatura).toBeNull();
     expect(await ultimo(c.empresa_id)).toBe(antes);
   });
 });

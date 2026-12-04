@@ -35,7 +35,7 @@ import { DialogoTentativasNFSe } from "./tentativas-nfse";
 export type LinhaMedicao = {
   /** contrato_id nulo = fatura avulsa (sem contrato nem veículo) */
   id: string; contrato_id: string | null; empresa_id: string; empresa_apelido: string; periodo_inicio: string; periodo_fim: string; competencia: string;
-  dias: number; valor_mensal: number; valor_base: number; acrescimos: number; descontos: number; valor_final: number; numero_nf: string | null;
+  dias: number; valor_mensal: number; valor_base: number; acrescimos: number; descontos: number; valor_final: number; numero_nf: string | null; numero_fatura?: string | null;
   data_emissao: string | null; data_vencimento: string | null; status: string; status_exibicao: string; observacoes: string | null; final: boolean;
   cliente_id: string; cliente_fantasia: string; obra_nome: string | null; placa: string | null; proprietario: string | null; prazo_pagamento_dias: number | null; dia_pagamento?: number | null;
   dia_corte_inicio: number; valor_recebido: number; repasse_liquido: number | null; margem: number;
@@ -285,8 +285,8 @@ export function MedicoesCliente({ linhas, total, pagina, tamanho, competencia, c
                         ? <>
                             <span className="font-mono text-base font-bold tracking-wide hover:underline">{formatPlaca(m.placa)}</span>
                             {temPlacas(m) && <span className="font-mono text-xs font-semibold" title={m.placas!.map((p) => formatPlaca(p.placa)).join(", ")}>+{m.placas!.length - 1}</span>}
-                            {/* nº próprio da fatura (campo NF); o do contrato se repete em todas as faturas dele */}
-                            {(m.numero_nf || m.contrato_numero != null) && <span className="font-mono text-xs text-muted-foreground" title={m.contrato_numero != null ? `Contrato ${m.contrato_numero}` : undefined}>{m.numero_nf ? `Nº ${m.numero_nf}` : m.contrato_numero}</span>}
+                            {/* nº próprio da fatura; o do contrato se repete em todas as faturas dele */}
+                            {(m.numero_fatura || m.contrato_numero != null) && <span className="font-mono text-xs text-muted-foreground" title={m.contrato_numero != null ? `Contrato ${m.contrato_numero}` : undefined}>{m.numero_fatura ? `Nº ${m.numero_fatura}` : m.contrato_numero}</span>}
                           </>
                         : <><Badge variant="neutro" className="px-1.5 py-0 text-[10px]">Avulsa</Badge>{m.numero_os && <span className="shrink-0 font-mono text-sm font-semibold">OS {m.numero_os}</span>}{m.placa && <span className="font-mono text-sm font-semibold">{formatPlaca(m.placa)}</span>}<span className={cn("truncate", m.placa ? "text-muted-foreground" : "text-sm font-semibold hover:underline")}>{m.descricao}</span></>}
                       {m.proprietario === "locador" && <Badge variant="info" className="px-1.5 py-0 text-[10px]">Sub</Badge>}
@@ -710,7 +710,7 @@ export function DialogoDetalhe({ medicao: m, baseDias, podeEditar, onOpenChange,
         {m && <>
           <DialogHeader>
             <DialogTitle className="flex flex-wrap items-center gap-2">
-              Fatura <span className="font-mono">{m.contrato_id ? (m.numero_nf ? `Nº ${m.numero_nf}` : m.contrato_numero ?? formatPlaca(m.placa)) : m.numero_os ? `avulsa · OS ${m.numero_os}` : "avulsa"}</span> <StatusBadge status={m.status_exibicao} />
+              Fatura <span className="font-mono">{m.contrato_id ? (m.numero_fatura ? `Nº ${m.numero_fatura}` : m.contrato_numero ?? formatPlaca(m.placa)) : m.numero_os ? `avulsa · OS ${m.numero_os}` : "avulsa"}</span> <StatusBadge status={m.status_exibicao} />
               {m.final && <Badge variant="neutro">Final</Badge>}
             </DialogTitle>
             <DialogDescription>{m.empresa_apelido} · {m.cliente_fantasia}{m.obra_nome ? ` · ${m.obra_nome}` : ""} · {formatCompetencia(m.competencia.slice(0, 7), true)}</DialogDescription>

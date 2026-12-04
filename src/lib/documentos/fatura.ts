@@ -19,6 +19,8 @@ export interface DadosFatura {
   placa: string | null; veiculo_tipo: keyof typeof ROTULOS.tipoVeiculo | null; obra: string | null; descricao?: string | null;
   /** só na avulsa: OS do cliente, no lugar do contrato */
   numero_os?: string | null;
+  /** nº sequencial da fatura com contrato (o do contrato já vai no cabeçalho) */
+  numero_fatura?: string | null;
   /** só na avulsa: mes | semana | dia | hora | km */
   unidade?: string | null;
   /** avulsa com vários itens: uma linha por item */
@@ -82,7 +84,7 @@ export function montarFatura(d: DadosFatura): Documento {
     ] },
     { t: "secao", texto: "Dados da fatura" },
     { t: "campos", colunas: 2, pares: [
-      avulsa && !d.contrato_numero ? ["OS", d.numero_os ?? ""] : ["Contrato", d.contrato_numero ?? ""], [d.placas?.length ? "Placas" : "Placa", d.placas?.length ? d.placas.map((p) => formatPlaca(p.placa)).join(", ") : d.placa ? formatPlaca(d.placa) : ""],
+      avulsa && !d.contrato_numero ? ["OS", d.numero_os ?? ""] : ["Nº da fatura", d.numero_fatura ?? ""], [d.placas?.length ? "Placas" : "Placa", d.placas?.length ? d.placas.map((p) => formatPlaca(p.placa)).join(", ") : d.placa ? formatPlaca(d.placa) : ""],
       ["Nota fiscal", d.numero_nf ?? ""], ["Pagamento", FORMAS_FATURA[d.forma_pagamento] ?? d.forma_pagamento],
       ["Emissão", formatData(d.data_emissao)], ["Vencimento", formatData(d.data_vencimento)],
     ] },
