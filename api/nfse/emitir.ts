@@ -192,7 +192,8 @@ export default async function handler(req: Req, res: Res) {
           : e.nfse_aliquota_simples == null ? null : Number(e.nfse_aliquota_simples) },
       tomador: { documento: tomadorCliente.cnpj, nome: tomadorCliente.razao_social, endereco: enderecoTomador },
       // vai exatamente o texto da tela (o complemento da empresa já entra na sugestão, editável)
-      servico: { descricao: descricaoServico, inicio: m.periodo_inicio, complemento: null },
+      // competência = fim do período: com o início (ex. 21/10) a Sefin rejeita (E0084) se o CNPJ só tem cadastro no CNC depois dessa data
+      servico: { descricao: descricaoServico, inicio: m.periodo_fim, complemento: null },
       valor: Number(m.valor_final),
       iss: maoDeObra ? { aliquota: aliquotaMO, retido: issRetido } : null,
     });
