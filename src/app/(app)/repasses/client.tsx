@@ -193,27 +193,25 @@ export function RepassesCliente({ repasses, abatimentos, locadores, placas, clie
   /**
    * Extrato só da fatura escolhida no bloco da placa, com as despesas marcadas, como ficará ao pagar:
    * igual ao banco, as despesas marcadas saem inteiras (o líquido pode ficar negativo);
-   * as desmarcadas saem como "ficam para o próximo repasse".
+   * as desmarcadas não aparecem no extrato.
    */
   const extratoSelecao = (f: Repasse, ids: string[]) => {
     const daFatura = abatDe(f.id).filter((a) => !a.conta_pagar_id); // descontos da fatura/recibo saem primeiro
     const acr = somar(acrescimos.filter((x) => x.repasse_id === f.id).map((x) => x.valor));
     let disponivel = r2(f.valor_bruto + acr - somar(daFatura.map((a) => a.valor)));
     const sim: Abatimento[] = [...daFatura];
-    const pend: DespesaADescontar[] = [];
     for (const d of despesasDaPlaca(f.veiculo_id)) {
-      const valor = r2(somar(Object.values(d.porRepasse)) + d.pendente);
+      if (!ids.includes(d.id)) continue;
       // marcadas saem inteiras (o líquido pode ficar negativo)
-      const usar = ids.includes(d.id) ? valor : 0;
+      const usar = r2(somar(Object.values(d.porRepasse)) + d.pendente);
       if (usar > 0) {
         sim.push({ id: `sim-${d.id}`, repasse_id: f.id, conta_pagar_id: d.id, ordem_servico_id: null, descricao: d.descricao, valor: usar, vencimento: d.vencimento, os_numero: null });
         disponivel = r2(disponivel - usar);
       }
-      if (valor - usar > 0.004) pend.push({ placa: f.placa, descricao: d.descricao, data: d.vencimento, valor: r2(valor - usar) });
     }
     const total = r2(somar(sim.map((a) => a.valor)));
     void extrato(locadorDe(f.locador_id, f.locador_nome),
-      [{ ...f, valor_abatimentos: total, valor_liquido: r2(f.valor_bruto + acr - total) }], sim, pend);
+      [{ ...f, valor_abatimentos: total, valor_liquido: r2(f.valor_bruto + acr - total) }], sim, []);
   };
 
   return (
